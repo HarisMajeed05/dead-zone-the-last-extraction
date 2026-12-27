@@ -1,0 +1,89 @@
+extends Control
+## Title screen: in-engine still, plain menu, and the county emergency crawl along the bottom.
+
+var _crawl: Label
+var _x := 0.0
+var _box: Control
+
+
+func _ready() -> void:
+	var bg := ColorRect.new()
+	bg.color = UIKit.INK
+	UIKit.fill(bg)
+	add_child(bg)
+	add_child(G.ui.art("title", 0.85))
+	_box = Control.new()
+	UIKit.fill(_box)
+	add_child(_box)
+	refresh()
+
+
+func refresh() -> void:
+	UIKit.clear(_box)
+	var v := UIKit.vbox(0)
+	v.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	v.offset_left = 110
+	v.offset_right = 900
+	v.offset_top = 84
+	v.offset_bottom = -120
+	var t := UIKit.label("DEAD ZONE", 158, UIKit.TEXT, "BarlowCondensed-Bold")
+	t.add_theme_constant_override("line_spacing", -20)
+	v.add_child(t)
+	v.add_child(UIKit.head("The Last Extraction", 44, UIKit.AMBER))
+	v.add_child(UIKit.spacer())
+	var saves := SaveSystem.slots()
+	if not saves.is_empty():
+		var s: Dictionary = saves[0]
+		v.add_child(UIKit.menu_item("Continue", func() -> void: continue_solo(s["slot"])))
+		v.add_child(UIKit.margin(UIKit.label("%s, %s, %s" % [Data.chapter(int(s["chapter"]))["title"], Data.difficulty[s["difficulty"]]["name"], UIKit.time_text(s["time"])], 20, UIKit.MUTED), 2, 0, 0, 12))
+	v.add_child(UIKit.menu_item("New Campaign", func() -> void: G.ui.push(load("res://Source/DZUI/new_game.gd").new())))
+	v.add_child(UIKit.menu_item("Play with Friends", func() -> void: G.ui.push(load("res://Source/DZUI/friends.gd").new())))
+	if saves.size() > 1:
+		v.add_child(UIKit.menu_item("Load Campaign", func() -> void: G.ui.push(load("res://Source/DZUI/load_game.gd").new())))
+	if not Campaign.profile["evidence"].is_empty():
+		v.add_child(UIKit.menu_item("Case File", func() -> void: G.ui.open_journal("archive")))
+	v.add_child(UIKit.menu_item("Settings", G.ui.open_settings))
+	v.add_child(UIKit.menu_item("Credits", func() -> void: G.ui.push(load("res://Source/DZUI/credits.gd").new())))
+	if not Settings.is_mobile:
+		v.add_child(UIKit.menu_item("Exit", func() -> void: get_tree().quit()))
+	_box.add_child(v)
+	var strip := ColorRect.new()
+	strip.color = Color(UIKit.INK, 0.9)
+	strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	strip.offset_top = -54
+	strip.clip_contents = true
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_box.add_child(strip)
+	_crawl = UIKit.label(_text(saves), 22, UIKit.TEXT, "CourierPrime-Regular")
+	_crawl.position = Vector2(300, 14)
+	strip.add_child(_crawl)
+	var tag := ColorRect.new()
+	tag.color = UIKit.AMBER
+	tag.size = Vector2(262, 54)
+	strip.add_child(tag)
+	var l := UIKit.label("WGRW 94.1  EMERGENCY", 22, UIKit.INK, "BarlowCondensed-Bold")
+	l.position = Vector2(24, 12)
+	tag.add_child(l)
+
+
+## The crawl reflects how far the newest campaign has gone.
+func _text(saves: Array) -> String:
+	var base := "THE NATIONAL WEATHER AND CIVIL ALERT SERVICE HAS NOT UPDATED THIS MESSAGE SINCE OCTOBER 14   ...   "
+	var ch := int(saves[0]["chapter"]) if not saves.is_empty() else 0
+	return base + String(Data.chapter(ch).get("crawl", "ROUTE 9 IS CLOSED AT PINE RIDGE. REMAIN INDOORS. DO NOT APPROACH PERSONS WHO DO NOT ANSWER TO THEIR NAME.")) + "   ...   THIS MESSAGE WILL REPEAT."
+
+
+func continue_solo(slot: String) -> void:
+	if not G.main.continue_campaign(slot):
+		G.ui.notice("This save could not be read, and its backup is damaged too.")
+		return
+	Net.start_solo(Campaign.state["leader"], Campaign.state["difficulty"])
+	G.main.start_chapter(int(Campaign.state["chapter"]), int(Campaign.state["step"]))
+
+
+func _process(delta: float) -> void:
+	if _crawl == null or Settings.getv("access", "reduce_motion"):
+		return
+	_crawl.position.x -= delta * 95.0
+	if _crawl.position.x < -_crawl.size.x:
+		_crawl.position.x = size.x

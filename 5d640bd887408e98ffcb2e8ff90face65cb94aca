@@ -1,0 +1,44 @@
+extends Node
+## Frame-time baseline in live play. --test=bench --chapters=1,5 [--preset=high]; run with --resolution 2560x1440
+
+func _ready() -> void:
+	var a := {}
+	for s in OS.get_cmdline_user_args():
+		if s.contains("="):
+			a[s.trim_prefix("--").get_slice("=", 0)] = s.get_slice("=", 1)
+	G.main.set_meta("bot", true)
+	G.main.god = true
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	Campaign.new_game("survivor", "mara", "eli")
+	Campaign.slot = "bench"
+	Net.start_solo("mara", "survivor")
+	for c: String in a.get("chapters", "1").split(","):
+		var t0 := Time.get_ticks_msec()
+		G.main.start_chapter(int(c))
+		await get_tree().process_frame
+		while G.main.loading or not G.main.playing:
+			await get_tree().process_frame
+		var load_ms := Time.get_ticks_msec() - t0
+		for g: String in G.level.spawns.keys().slice(0, 2):
+			G.ai.spawn_group(g)
+		await get_tree().create_timer(3.0).timeout
+		var f: Array[float] = []
+		var t := 0.0
+		var last := Time.get_ticks_usec()
+		while t < 6.0:
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			var d := (now - last) / 1000.0
+			last = now
+			t += d / 1000.0
+			f.append(d)
+			G.local.yaw += d * 0.001
+			G.local.cmd["move"] = Vector2(0, -1)
+		f.sort()
+		var sum := 0.0
+		for x in f:
+			sum += x
+		print("BENCH ch%s load %.1f s  avg %.0f fps (%.1f ms)  1%% low %.0f fps  worst %.1f ms  enemies %d  vram %d MB  %s" % [c, load_ms / 1000.0, 1000.0 * f.size() / sum, sum / f.size(), 1000.0 / f[int(f.size() * 0.99)], f[-1], G.enemies.size(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576, get_viewport().size])
+	SaveSystem.remove("bench")
+	get_tree().quit()

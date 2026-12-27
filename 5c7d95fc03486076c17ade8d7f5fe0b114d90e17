@@ -1,0 +1,293 @@
+class_name CharacterVisual
+extends Node3D
+## Skinned body plus animation graph. Gameplay code feeds it speed, stance and aim; it never drives gameplay.
+
+const SETS := {
+	"human": ["Idle", "Walk", "Jog_Fwd", "Sprint", 1.45, 3.4, 5.9],
+	"armed": ["Idle", "Walk", "Jog_Fwd", "Sprint", 1.45, 3.4, 5.9],
+	"zombie": ["Zombie_Idle", "Zombie_Walk_Fwd", "Zombie_Walk_Fwd", "Jog_Fwd", 0.85, 1.9, 4.2],
+	"runner": ["Zombie_Idle", "Zombie_Walk_Fwd", "Jog_Fwd", "Sprint", 0.85, 3.4, 5.6],
+}
+static var _scenes: Dictionary = {}
+static var _roots: Dictionary = {}
+
+var skeleton: Skeleton3D
+var body: MeshInstance3D
+var tree: AnimationTree
+var aim := AimModifier.new()
+var weapon: WeaponModel
+var weapon_id := ""
+var set_id := "human"
+var lod := 0
+var _crouch := 0.0
+var _speed := 0.0
+var _legs := 0.0
+var _hold := 0.0
+var _raise := 0.0
+var _pose_w := 0.0
+var _pose_on := false
+var _acc := 0.0
+var _skip := 0
+var _hold_block := 0.0
+var _flinch_v := Vector2.ZERO
+
+
+func setup(model: String, anim_set := "human") -> void:
+	set_id = anim_set
+	if not _scenes.has(model):
+		_scenes[model] = load("res://Content/Characters/%s.glb" % model)
+	var root: Node3D = (_scenes[model] as PackedScene).instantiate()
+	root.name = "Rig"
+	add_child(root)
+	skeleton = root.find_children("*", "Skeleton3D", true, false)[0]
+	for n in root.find_children("*", "AnimationPlayer", true, false):
+		n.free()
+	body = root.find_children("*", "MeshInstance3D", true, false)[0]
+	_materials(body.mesh)
+	body.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+	body.extra_cull_margin = 0.6
+	var lib := AnimLib.library()
+	skeleton.motion_scale = skeleton.get_bone_global_rest(skeleton.find_bone("pelvis")).origin.y / AnimLib.ref_pelvis
+	AimModifier.calibrate(skeleton)
+	var ap := AnimationPlayer.new()
+	ap.name = "Player"
+	root.add_child(ap)
+	ap.add_animation_library("", lib)
+	tree = AnimationTree.new()
+	tree.name = "Tree"
+	root.add_child(tree)
+	tree.root_node = NodePath("..")
+	tree.anim_player = NodePath("../Player")
+	tree.tree_root = _graph()
+	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	tree.active = true
+	skeleton.add_child(aim)
+	rotation.y = PI
+	tree.advance(randf() * 2.0)
+
+
+## Loads models ahead of time so the first sighting of an enemy does not stall the frame.
+static func warm(models: Array) -> void:
+	for m: String in models:
+		if not _scenes.has(m):
+			_scenes[m] = load("res://Content/Characters/%s.glb" % m)
+
+
+static func _materials(mesh: Mesh) -> void:
+	if mesh.has_meta("tuned"):
+		return
+	mesh.set_meta("tuned", true)
+	for i in mesh.get_surface_count():
+		var m := mesh.surface_get_material(i) as StandardMaterial3D
+		if m == null:
+			continue
+		var n := m.resource_name
+		if n.begins_with("hair") or n.begins_with("brow") or n.begins_with("lash"):
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			m.alpha_scissor_threshold = 0.42 if n.begins_with("hair") else 0.3
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.metallic_specular = 0.35
+			m.roughness = 0.6
+		elif n.begins_with("skin"):
+			m.subsurf_scatter_enabled = not Settings.is_mobile
+			m.subsurf_scatter_strength = 0.18
+			m.subsurf_scatter_skin_mode = true
+			m.metallic_specular = 0.4
+			m.cull_mode = BaseMaterial3D.CULL_BACK
+		elif n.begins_with("cloth"):
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.metallic_specular = 0.25
+			if m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+
+
+func _clip(n: String) -> AnimationNodeAnimation:
+	var a := AnimationNodeAnimation.new()
+	a.animation = n
+	return a
+
+
+func _graph() -> AnimationNodeBlendTree:
+	var s: Array = SETS[set_id]
+	var t := AnimationNodeBlendTree.new()
+	var loco := AnimationNodeBlendSpace1D.new()
+	loco.min_space = 0.0
+	loco.max_space = 3.0
+	loco.sync = true
+	for i in 4:
+		loco.add_blend_point(_clip(s[i]), float(i), -1, str(i))
+	var cr := AnimationNodeBlendSpace1D.new()
+	cr.min_space = 0.0
+	cr.max_space = 1.0
+	cr.sync = true
+	cr.add_blend_point(_clip("Crouch_Idle"), 0.0, -1, "idle")
+	cr.add_blend_point(_clip("Crouch_Fwd"), 1.0, -1, "walk")
+	t.add_node("loco", loco)
+	t.add_node("crouch", cr)
+	t.add_node("loco_ts", AnimationNodeTimeScale.new())
+	t.add_node("crouch_ts", AnimationNodeTimeScale.new())
+	t.add_node("stance", AnimationNodeBlend2.new())
+	t.connect_node("loco_ts", 0, "loco")
+	t.connect_node("crouch_ts", 0, "crouch")
+	t.connect_node("stance", 0, "loco_ts")
+	t.connect_node("stance", 1, "crouch_ts")
+	var upper := AnimationNodeBlend2.new()
+	var shot_u := AnimationNodeOneShot.new()
+	for f: AnimationNode in [upper, shot_u]:
+		f.filter_enabled = true
+		for b: String in AnimLib.UPPER:
+			f.set_filter_path(NodePath("Armature/Skeleton3D:" + b), true)
+	shot_u.fadein_time = 0.08
+	shot_u.fadeout_time = 0.18
+	t.add_node("hold", _clip("Pistol_Aim_Neutral"))
+	t.add_node("upper", upper)
+	t.connect_node("upper", 0, "stance")
+	t.connect_node("upper", 1, "hold")
+	t.add_node("clip_u", _clip("Interact"))
+	t.add_node("ts_u", AnimationNodeTimeScale.new())
+	t.connect_node("ts_u", 0, "clip_u")
+	t.add_node("shot_u", shot_u)
+	t.connect_node("shot_u", 0, "upper")
+	t.connect_node("shot_u", 1, "ts_u")
+	t.add_node("clip_f", _clip("Roll"))
+	t.add_node("ts_f", AnimationNodeTimeScale.new())
+	t.connect_node("ts_f", 0, "clip_f")
+	var shot_f := AnimationNodeOneShot.new()
+	shot_f.fadein_time = 0.07
+	shot_f.fadeout_time = 0.2
+	t.add_node("shot_f", shot_f)
+	t.connect_node("shot_f", 0, "shot_u")
+	t.connect_node("shot_f", 1, "ts_f")
+	t.add_node("clip_p", _clip("Sitting_Idle"))
+	t.add_node("ts_p", AnimationNodeTimeScale.new())
+	t.add_node("seek_p", AnimationNodeTimeSeek.new())
+	t.connect_node("ts_p", 0, "clip_p")
+	t.connect_node("seek_p", 0, "ts_p")
+	t.add_node("pose", AnimationNodeBlend2.new())
+	t.connect_node("pose", 0, "shot_f")
+	t.connect_node("pose", 1, "seek_p")
+	t.connect_node("output", 0, "pose")
+	return t
+
+
+## speed: signed metres per second along the legs. legs: yaw offset of the lower body in radians.
+func locomote(delta: float, speed: float, crouch: bool, legs := 0.0, armed := false, aiming := false, yaw := 0.0, pitch := 0.0) -> void:
+	_speed = lerpf(_speed, speed, minf(1.0, delta * 12.0))
+	_crouch = move_toward(_crouch, 1.0 if crouch else 0.0, delta * 5.0)
+	_legs = lerp_angle(_legs, legs, minf(1.0, delta * 10.0))
+	_hold_block = maxf(0.0, _hold_block - delta)
+	var gun := armed and weapon != null and not weapon.melee
+	_hold = move_toward(_hold, 1.0 if gun and _hold_block <= 0.0 and not _pose_on else 0.0, delta * 6.0)
+	_raise = move_toward(_raise, 1.0 if aiming else 0.0, delta * 7.0)
+	aim.kick = move_toward(aim.kick, 0.0, delta * 6.0)
+	_flinch_v += (-aim.flinch * 160.0 - _flinch_v * 18.0) * delta
+	aim.flinch += _flinch_v * delta
+	rotation.y = PI + _legs
+	aim.hold = _hold
+	aim.raise = _raise
+	aim.yaw = wrapf(yaw - _legs, -PI, PI) if not _pose_on else 0.0
+	aim.pitch = pitch if not _pose_on else 0.0
+	aim.spine = 1.0 if gun or aiming else 0.75
+	_pose_w = move_toward(_pose_w, 1.0 if _pose_on else 0.0, delta * 5.0)
+	_acc += delta
+	_skip += 1
+	var every: int = [1, 2, 4][lod]
+	if _skip % every != 0:
+		return
+	var s: Array = SETS[set_id]
+	var v := absf(_speed)
+	var b := 0.0
+	var natural := 1.0
+	if v < s[4]:
+		b = v / s[4]
+		natural = s[4]
+	elif v < s[5]:
+		b = 1.0 + (v - s[4]) / (s[5] - s[4])
+		natural = v
+	else:
+		b = 2.0 + minf(1.0, (v - s[5]) / (s[6] - s[5]))
+		natural = minf(v, s[6])
+	var ts := clampf(v / natural, 0.75, 1.6) * signf(_speed if v > 0.05 else 1.0)
+	if set_id == "zombie" and b > 1.0 and b <= 2.0:
+		ts *= v / float(s[4]) * 0.62
+	tree["parameters/loco/blend_position"] = b
+	tree["parameters/loco_ts/scale"] = ts if v > 0.05 else 1.0
+	tree["parameters/crouch/blend_position"] = clampf(v / 1.3, 0.0, 1.0)
+	tree["parameters/crouch_ts/scale"] = clampf(v / 1.5, 0.6, 1.6) * signf(_speed) if v > 0.05 else 1.0
+	tree["parameters/stance/blend_amount"] = _crouch
+	tree["parameters/upper/blend_amount"] = _hold
+	tree["parameters/pose/blend_amount"] = _pose_w
+	tree.advance(_acc)
+	_acc = 0.0
+
+
+func set_weapon(id: String) -> void:
+	if weapon_id == id:
+		return
+	weapon_id = id
+	if weapon:
+		weapon.queue_free()
+		weapon = null
+	if id != "":
+		weapon = WeaponModel.make(id)
+		skeleton.add_child(weapon)
+	aim.weapon = weapon
+
+
+func play_upper(clip: String, speed := 1.0, block_hold := false) -> void:
+	(tree.tree_root.get_node("clip_u") as AnimationNodeAnimation).animation = clip
+	tree["parameters/ts_u/scale"] = speed
+	tree["parameters/shot_u/request"] = AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE
+	if block_hold:
+		_hold_block = AnimLib.length(clip) / speed
+
+
+func play_full(clip: String, speed := 1.0) -> void:
+	(tree.tree_root.get_node("clip_f") as AnimationNodeAnimation).animation = clip
+	tree["parameters/ts_f/scale"] = speed
+	tree["parameters/shot_f/request"] = AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE
+	_hold_block = AnimLib.length(clip) / speed
+
+
+func stop_full() -> void:
+	tree["parameters/shot_f/request"] = AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT
+	tree["parameters/shot_u/request"] = AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT
+	_hold_block = 0.0
+
+
+## Holds a looping or final pose until cleared: sitting, lying down, dead.
+func pose(clip: String, speed := 1.0, instant := false) -> void:
+	if clip == "":
+		_pose_on = false
+		return
+	(tree.tree_root.get_node("clip_p") as AnimationNodeAnimation).animation = clip
+	tree["parameters/ts_p/scale"] = speed
+	tree["parameters/seek_p/seek_request"] = AnimLib.length(clip) - 0.05 if instant else 0.0
+	_pose_on = true
+	if instant:
+		_pose_w = 1.0
+
+
+func posed() -> bool:
+	return _pose_on
+
+
+func flinch(dir: Vector3, power := 1.0) -> void:
+	var l := global_basis.inverse() * dir
+	_flinch_v += Vector2(l.x * 5.0, -l.z * 6.0) * power
+
+
+func fire() -> void:
+	aim.kick = 1.0
+	if weapon:
+		weapon.fire_flash()
+
+
+func muzzle() -> Vector3:
+	if weapon:
+		return weapon.global_transform * weapon.muzzle
+	return global_position + Vector3.UP * 1.4
+
+
+func bone_pos(n: String) -> Vector3:
+	return skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(n)).origin
