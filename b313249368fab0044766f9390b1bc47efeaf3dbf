@@ -1,0 +1,162 @@
+class_name AimModifier
+extends SkeletonModifier3D
+## Aims the spine, seats the weapon, then solves both arms onto it. Runs after the animation graph.
+
+var yaw := 0.0
+var pitch := 0.0
+## 0 low ready, 1 shouldered
+var raise := 0.0
+## 0 arms follow the animation, 1 arms follow the weapon
+var hold := 0.0
+var spine := 1.0
+var weapon: WeaponModel
+var kick := 0.0
+var reload_t := -1.0
+var flinch := Vector2.ZERO
+var look := Vector2.ZERO
+var lean := 0.0
+var left_free := false
+var ids := {}
+var _ready_ids := false
+## Hand orientation relative to the weapon frame, measured from the pistol aiming clip.
+static var hand_r := Basis.IDENTITY
+static var hand_l := Basis.IDENTITY
+static var grip_r := Vector3(0, 0, -0.09)
+static var calibrated := false
+static var fist := {}
+
+
+func _collect(sk: Skeleton3D) -> void:
+	for n: String in ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head", "upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r"]:
+		ids[n] = sk.find_bone(n)
+	_ready_ids = true
+
+
+static func calibrate(sk: Skeleton3D) -> void:
+	## Pose the rig from the aiming clip once and read where the hands sit around the gun.
+	if calibrated:
+		return
+	calibrated = true
+	var a := AnimLib.library().get_animation("Pistol_Aim_Neutral")
+	for i in a.get_track_count():
+		if a.track_get_type(i) == Animation.TYPE_ROTATION_3D:
+			sk.set_bone_pose_rotation(sk.find_bone(String(a.track_get_path(i).get_concatenated_subnames())), a.rotation_track_interpolate(i, 0.0))
+	var r := sk.get_bone_global_pose(sk.find_bone("hand_r"))
+	var l := sk.get_bone_global_pose(sk.find_bone("hand_l"))
+	var elbow := sk.get_bone_global_pose(sk.find_bone("lowerarm_r")).origin
+	var m := sk.get_bone_global_pose(sk.find_bone("middle_01_r")).origin
+	# The barrel line follows the direction from wrist to knuckles, flattened onto the clip's facing.
+	var fwd := Vector3(0, 0, 1)
+	var f := (m - r.origin).normalized()
+	var flat := Vector3(f.x, 0, f.z).normalized()
+	if flat.dot(fwd) > 0.5:
+		fwd = flat
+	var gun := Basis(Vector3.UP.cross(fwd).normalized(), Vector3.UP, fwd)
+	hand_r = gun.inverse() * r.basis.orthonormalized()
+	hand_l = gun.inverse() * l.basis.orthonormalized()
+	var palm := r.origin.lerp(m, 0.72) + Vector3.DOWN * 0.012
+	grip_r = gun.inverse() * (r.origin - palm)
+	if OS.get_cmdline_user_args().has("--calib"):
+		print("CALIB fwd=", fwd, " elbow=", elbow, " r=", r.origin, " l=", l.origin, " grip=", grip_r)
+	var f_clip := AnimLib.library().get_animation("Idle")
+	for i in f_clip.get_track_count():
+		var b := String(f_clip.track_get_path(i).get_concatenated_subnames())
+		if f_clip.track_get_type(i) == Animation.TYPE_ROTATION_3D and b.ends_with("_l") and b.get_slice("_", 0) in ["index", "middle", "ring", "pinky", "thumb"]:
+			fist[b] = [sk.get_bone_rest(sk.find_bone(b)).basis.get_rotation_quaternion(), f_clip.rotation_track_interpolate(i, 0.0)]
+	sk.reset_bone_poses()
+
+
+func _rotate_bone(sk: Skeleton3D, id: int, rot: Basis) -> void:
+	var g := sk.get_bone_global_pose(id)
+	sk.set_bone_global_pose(id, Transform3D(rot * g.basis, g.origin))
+
+
+func _process_modification_with_delta(_delta: float) -> void:
+	var sk := get_skeleton()
+	if sk == null:
+		return
+	if not _ready_ids:
+		_collect(sk)
+	var sy := yaw * spine
+	var sp := pitch * spine
+	var right := Vector3(-1, 0, 0)
+	if absf(sy) + absf(sp) + absf(flinch.x) + absf(flinch.y) + absf(lean) > 0.002:
+		for b: Array in [["spine_01", 0.3], ["spine_02", 0.35], ["spine_03", 0.35]]:
+			var k: float = b[1]
+			var r := Basis(Vector3.UP, sy * k + flinch.x * k) * Basis(Vector3(-1, 0, 0), sp * k * 0.75 + flinch.y * k) * Basis(Vector3(0, 0, 1), lean * k)
+			_rotate_bone(sk, ids[b[0]], r)
+	if absf(look.x) + absf(look.y) > 0.01:
+		_rotate_bone(sk, ids["neck_01"], Basis(Vector3.UP, look.x * 0.4) * Basis(right, look.y * 0.4))
+		_rotate_bone(sk, ids["head"], Basis(Vector3.UP, look.x * 0.6) * Basis(right, look.y * 0.6))
+	if weapon == null:
+		return
+	var hr := sk.get_bone_global_pose(ids["hand_r"])
+	# Weapon frame implied by the animated right hand.
+	var hb := hr.basis.orthonormalized() * hand_r.inverse()
+	var from_hand := Transform3D(hb, hr.origin - hb * grip_r)
+	if weapon.melee or hold < 0.01:
+		weapon.transform = from_hand
+		return
+	var sh := sk.get_bone_global_pose(ids["upperarm_r"]).origin
+	var chest := sk.get_bone_global_pose(ids["spine_03"]).origin
+	var aim := Basis(Vector3.UP, yaw) * Basis(right, pitch)
+	var hi_pos: Vector3
+	if weapon.long_gun:
+		hi_pos = sh + aim * Vector3(0.075, 0.015, 0.21 - kick * 0.05)
+	else:
+		hi_pos = Vector3(lerpf(chest.x, sh.x, 0.45), sh.y, sh.z) + aim * Vector3(0.0, 0.03, 0.47 - kick * 0.05)
+	var hi := Transform3D(aim * Basis(right, kick * (0.05 if weapon.long_gun else 0.16)), hi_pos)
+	var lowb := Basis(Vector3.UP, yaw * 0.6 + (0.62 if weapon.long_gun else 0.25)) * Basis(right, -0.62 if weapon.long_gun else -0.75)
+	var low := Transform3D(lowb, sh + Basis(Vector3.UP, yaw * 0.6) * (Vector3(0.11, -0.25, 0.2) if weapon.long_gun else Vector3(0.12, -0.27, 0.3)))
+	var w := low.interpolate_with(hi, smoothstep(0.0, 1.0, raise))
+	var left_pull := 0.0
+	if reload_t >= 0.0:
+		var s := sin(clampf(reload_t, 0.0, 1.0) * PI)
+		w = w.interpolate_with(Transform3D(lowb * Basis(Vector3(0, 0, 1), -0.5), low.origin + Vector3(0.05, 0.12, 0.02)), minf(1.0, s * 1.6))
+		left_pull = smoothstep(0.12, 0.34, reload_t) * (1.0 - smoothstep(0.5, 0.72, reload_t))
+	w = from_hand.interpolate_with(w, hold)
+	weapon.transform = w
+	_solve(sk, "upperarm_r", "lowerarm_r", "hand_r", Transform3D(w.basis * hand_r, w * grip_r), Vector3(-0.55, -1.0, -0.15), hold)
+	if left_free:
+		return
+	var lt: Transform3D
+	if weapon.long_gun:
+		# Palm turned up under the fore-end.
+		lt = Transform3D(w.basis * Basis(Vector3(0, 0, 1), 0.95) * hand_l, w * (weapon.fore + Vector3(0.018, 0.012, -0.075)))
+	else:
+		lt = Transform3D(w.basis * hand_l, w * (grip_r + Vector3(0.055, -0.02, 0.015)))
+	if left_pull > 0.0:
+		var hip := sk.get_bone_global_pose(ids["pelvis"]).origin + Vector3(0.17, 0.02, 0.1)
+		lt = Transform3D(lt.basis, lt.origin.lerp(hip, left_pull))
+	_solve(sk, "upperarm_l", "lowerarm_l", "hand_l", lt, Vector3(0.55, -1.0, -0.15), hold)
+	if weapon.long_gun and left_pull < 0.5:
+		for b: String in fist:
+			var id := sk.find_bone(b)
+			var grip: Quaternion = fist[b][0].slerp(fist[b][1], 0.45 if b.begins_with("thumb") else 0.72)
+			sk.set_bone_pose_rotation(id, sk.get_bone_pose_rotation(id).slerp(grip, hold))
+
+
+## Analytic two-bone solve. `pole` points where the elbow should bend.
+func _solve(sk: Skeleton3D, a: String, b: String, c: String, target: Transform3D, pole: Vector3, w: float) -> void:
+	var ga := sk.get_bone_global_pose(ids[a])
+	var gb := sk.get_bone_global_pose(ids[b])
+	var gc := sk.get_bone_global_pose(ids[c])
+	var l1 := ga.origin.distance_to(gb.origin)
+	var l2 := gb.origin.distance_to(gc.origin)
+	var goal := gc.origin.lerp(target.origin, w)
+	var d := goal - ga.origin
+	var dist := clampf(d.length(), absf(l1 - l2) + 0.01, (l1 + l2) * 0.999)
+	var n := d.normalized()
+	var p := (pole - n * pole.dot(n)).normalized()
+	var ca := clampf((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist), -1.0, 1.0)
+	var elbow := ga.origin + n * (ca * l1) + p * (sqrt(1.0 - ca * ca) * l1)
+	var wrist := ga.origin + n * dist
+	var q1 := Quaternion((gb.origin - ga.origin).normalized(), (elbow - ga.origin).normalized())
+	sk.set_bone_global_pose(ids[a], Transform3D(Basis(q1) * ga.basis, ga.origin))
+	gb = sk.get_bone_global_pose(ids[b])
+	gc = sk.get_bone_global_pose(ids[c])
+	var q2 := Quaternion((gc.origin - gb.origin).normalized(), (wrist - gb.origin).normalized())
+	sk.set_bone_global_pose(ids[b], Transform3D(Basis(q2) * gb.basis, gb.origin))
+	gc = sk.get_bone_global_pose(ids[c])
+	var rot := Basis(gc.basis.get_rotation_quaternion().slerp(target.basis.get_rotation_quaternion(), w))
+	sk.set_bone_global_pose(ids[c], Transform3D(rot, gc.origin))
