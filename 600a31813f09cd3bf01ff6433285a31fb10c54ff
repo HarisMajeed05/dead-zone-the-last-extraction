@@ -1,0 +1,218 @@
+extends Node
+## Screenshots of menus and live play. --test=tour --out=dir --do="title;new;chapter:1,x,y,z,yaw[,aim];bag;map;pause;settings"
+
+var out := ""
+var _cam: Camera3D
+var _seq := 0
+var _follow := Vector4.ZERO
+var _spin := 0.0
+
+
+func _process(delta: float) -> void:
+	if G.local and _spin != 0.0:
+		G.local.yaw += _spin * delta
+	if _follow != Vector4.ZERO and _cam and G.local:
+		var at := G.local.get_global_transform_interpolated().origin
+		_cam.global_position = at + Basis(Vector3.UP, G.local.yaw) * Vector3(_follow.x, _follow.y, _follow.z)
+		_cam.look_at(at + Vector3.UP * _follow.w)
+
+
+func _ready() -> void:
+	var a := {}
+	for s in OS.get_cmdline_user_args():
+		if s.contains("="):
+			a[s.trim_prefix("--").get_slice("=", 0)] = s.substr(s.find("=") + 1)
+	out = a.get("out", "user://")
+	G.main.god = true
+	await get_tree().create_timer(1.0).timeout
+	var i := 0
+	for d: String in a.get("do", "title").split(";", false):
+		await _do(d)
+		await _wait(1.4)
+		get_viewport().get_texture().get_image().save_jpg("%s/tour_%d.jpg" % [out, i], 0.9)
+		print("TOUR ", i, " ", d)
+		i += 1
+	SaveSystem.remove("tour")
+	get_tree().quit()
+
+
+func _wait(t: float) -> void:
+	await get_tree().create_timer(t).timeout
+
+
+func _do(d: String) -> void:
+	var k := d.get_slice(":", 0)
+	var v := d.substr(k.length() + 1).split_floats(",") if d.contains(":") else PackedFloat64Array()
+	match k:
+		"title": G.ui.open_menu()
+		"screen": G.ui.push(load("res://Source/DZUI/%s.gd" % d.get_slice(":", 1)).new())
+		"chapter":
+			G.ui.clear()
+			if not G.main.playing:
+				Campaign.new_game("survivor", "mara", "eli")
+				Campaign.slot = "tour"
+				G.inv.store = {"mara": {"slots": [{"id": "ammo_9mm", "n": 40}, {"id": "bandage", "n": 3}, {"id": "ammo_shell", "n": 12}, {"id": "cloth", "n": 6}, {"id": "scrap", "n": 5}, {"id": "bottle", "n": 2}], "fav": [], "weapons": {"primary": {"id": "shotgun", "mag": 6, "dur": 0.0}, "sidearm": {"id": "pistol", "mag": 12, "dur": 0.0}, "melee": {"id": "crowbar", "dur": 400.0}}, "upgrades": {}, "throw": "bottle"}}
+				Net.start_solo("mara", "survivor")
+			G.main.start_chapter(int(v[0]))
+			while not G.main.playing:
+				await get_tree().process_frame
+			await _wait(2.5)
+			_place(v.slice(1))
+		"road":
+			# road:n,seed,theme  one generated stage
+			G.ui.clear()
+			var w := d.substr(5).split(",")
+			if not G.main.playing:
+				G.main.new_campaign("survivor", "mara", "eli")
+				Campaign.slot = "tour"
+				G.main.pack_for_road()
+				Net.start_solo("mara", "survivor")
+			RoadGen.fixed = int(w[1])
+			RoadGen.begin(Campaign.state)
+			Campaign.state["road"]["n"] = int(w[0]) - 1
+			if w.size() > 2:
+				Campaign.state["road"]["routes"] = [{"id": "a", "theme": w[2], "jobs": []}]
+				Campaign.state["flags"]["choice_road"] = "a"
+			Campaign.state["road"] = RoadGen.next(Campaign.state)
+			print("ROAD ", Campaign.state["road"]["place"], " ", Campaign.state["road"]["light"], " ", Campaign.state["road"]["weather"], " ", Campaign.state["road"]["jobs"].map(func(j: Dictionary) -> String: return j["kind"]))
+			G.main.start_chapter(Data.ROAD)
+			await _wait(0.5)
+			while not G.main.playing:
+				await get_tree().process_frame
+			await _wait(2.5)
+		"cam":
+			# cam:x,y,z,tx,ty,tz  free camera, HUD hidden
+			G.ui.clear()
+			G.ui.visible = false
+			if _cam == null:
+				_cam = Camera3D.new()
+				_cam.fov = 60
+				add_child(_cam)
+			_cam.make_current()
+			_cam.global_position = Vector3(v[0], v[1], v[2])
+			_cam.look_at(Vector3(v[3], v[4], v[5]))
+		"follow":
+			# follow:x,y,z,h  free camera that keeps this offset from the player, looking at height h
+			await _do("cam:0,2,0,0,0,1")
+			_follow = Vector4(v[0], v[1], v[2], v[3])
+			G.main.set_meta("bot", true)
+		"spin":
+			G.main.set_meta("bot", true)
+			_spin = deg_to_rad(v[0])
+		"aim":
+			G.main.set_meta("bot", true)
+			G.local.cmd["aim"] = v[0] > 0.0
+		"pitch": G.local.pitch = deg_to_rad(v[0])
+		"hp": G.local.hp = v[0]
+		"npc":
+			# npc:name[,distance] portrait of a survivor in place
+			var n: Node3D = G.npcs[d.get_slice(":", 1).get_slice(",", 0)]
+			var dist := float(d.get_slice(",", 1)) if d.contains(",") else 1.5
+			var f := Vector3(-sin(n.rotation.y), 0, -cos(n.rotation.y))
+			var h := 1.5 if n.clip == "" or not n.clip.begins_with("Sit") else 1.05
+			await _do("cam:%f,%f,%f,%f,%f,%f" % [n.global_position.x + f.x * dist, n.global_position.y + h, n.global_position.z + f.z * dist, n.global_position.x, n.global_position.y + h - (0.1 if dist < 2.0 else 0.6), n.global_position.z])
+		"seq":
+			# seq:frames,interval  a strip of small frames, to judge motion
+			var im: Image = null
+			var n := int(v[0])
+			for i in n:
+				await _wait(v[1])
+				var f := get_viewport().get_texture().get_image()
+				f.convert(Image.FORMAT_RGB8)
+				f.resize(480, 270, Image.INTERPOLATE_LANCZOS)
+				if im == null:
+					im = Image.create(480 * 4, 270 * ceili(n / 4.0), false, Image.FORMAT_RGB8)
+				im.blit_rect(f, Rect2i(0, 0, 480, 270), Vector2i((i % 4) * 480, int(i / 4.0) * 270))
+			_seq += 1
+			im.save_jpg("%s/seq_%d.jpg" % [out, _seq], 0.9)
+		"film":
+			# film:what,frames,interval  the action and its strip together, with nobody else about
+			for e: Enemy in G.enemies.values():
+				e.damage(999, e.global_position + Vector3.UP, Vector3.FORWARD, G.local, {})
+			await _do("act:" + d.get_slice(":", 1).get_slice(",", 0))
+			await _do("seq:%s,%s" % [d.get_slice(",", 1), d.get_slice(",", 2)])
+		"say":
+			var who := d.get_slice(":", 1)
+			var t: String = Data.dialogue[G.talk.tree_for(who)]["nodes"].values()[0]["text"]
+			Sfx.murmur(who, t, G.npcs[who])
+		"move":
+			G.main.set_meta("bot", true)
+			G.local.cmd["move"] = Vector2(v[0], v[1])
+			G.local.cmd["sprint"] = v.size() > 2 and v[2] > 0.0
+			G.local.cmd["crouch"] = v.size() > 2 and v[2] < 0.0
+		"act":
+			match d.get_slice(":", 1):
+				"reload":
+					G.local.inv()["weapons"][G.local.weapon_slot]["mag"] = 1
+					G.local.start_reload()
+				"swing": G.combat.swing(G.local, false)
+				"heavy": G.combat.swing(G.local, true)
+				"shove": G.combat.shove(G.local)
+				"throw": G.combat.throw(G.local, "glass_bottle")
+				"heal": G.inv.use(G.local.peer, "bandage")
+				"dodge": G.local.cmd["dodge"] = true
+		"kill":
+			for e: Enemy in G.enemies.values():
+				e.damage(999, e.global_position + Vector3.UP, -Basis(Vector3.UP, G.local.yaw).z, G.local, {})
+		"info":
+			for n: Npc in G.npcs.values():
+				var hip := n.visual.bone_pos("pelvis") - n.global_position
+				print("NPC %s at %s yaw %.0f clip %s visible %s hip %s" % [n.id, n.global_position.snapped(Vector3.ONE * 0.01), rad_to_deg(n.rotation.y), n.clip, n.is_visible_in_tree(), (Basis(Vector3.UP, -n.rotation.y) * hip).snapped(Vector3.ONE * 0.01)])
+		"foe":
+			# foe:type  spawns one in front of the player, lit by the torch
+			var p := G.local
+			G.main.set_meta("bot", true)
+			var e: Node = G.ai.spawn(d.get_slice(":", 1).get_slice(",", 0), p.global_position - Basis(Vector3.UP, p.yaw).z * 2.6)
+			e.yaw = p.yaw + PI
+			e.rotation.y = e.yaw
+
+			await _wait(0.5)
+		"finish":
+			# Ends the chapter as if the last goal had just been met, closing scene included.
+			G.main.set_meta("finale", true)
+			G.main.rig.cam.make_current()
+			G.ui.visible = true
+			G.mission.call("_complete")
+		"play":
+			_follow = Vector4.ZERO
+			G.main.rig.cam.make_current()
+			G.ui.visible = true
+		"shoot":
+			# Fires and grabs the frame while the flash is up.
+			G.local.cmd["aim"] = true
+			await _wait(0.6)
+			G.combat.fire(G.local)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			get_viewport().get_texture().get_image().save_jpg("%s/tour_90.jpg" % out, 0.9)
+		"touch":
+			Settings.data["controls"]["force_touch"] = true
+			await _wait(0.5)
+		"hide_ui": G.ui.visible = false
+		"torch": G.local.light_on = true
+		"weapon": G.local.equip(d.get_slice(":", 1))
+		"power": G.level.set_power(d.get_slice(":", 1), true)
+		"at":
+			G.ui.clear()
+			_place(v)
+		"talk":
+			G.ui.clear()
+			G.talk.begin(d.get_slice(":", 1))
+			await _wait(1.0)
+		"spawn":
+			G.ai.spawn_group(d.get_slice(":", 1))
+		"bag": G.ui.open_bag("pack")
+		"craft": G.ui.open_station("workbench")
+		"journal": G.ui.open_journal("map")
+		"evidence": G.ui.open_journal("evidence")
+
+
+func _place(v: PackedFloat64Array) -> void:
+	if v.size() < 4 or G.local == null:
+		return
+	G.main.set_meta("bot", true)
+	G.local.global_position = Vector3(v[0], maxf(v[1], G.level.on_ground(v[0], v[2]).y) if v[1] == 0.0 else v[1], v[2])
+	G.local.yaw = deg_to_rad(v[3])
+	G.local.pitch = 0.0
+	G.local.cmd["aim"] = v.size() > 4 and v[4] > 0.0
+	G.main.rig.snap()
