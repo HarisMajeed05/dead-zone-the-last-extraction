@@ -1,0 +1,85 @@
+class_name WeaponModel
+extends Node3D
+## Weapon mesh in a canonical frame: origin at the grip, +Z along the barrel, +Y up (melee shafts run along +Y).
+
+const P := "res://Content/Environment/Props/SM_"
+const W := "res://Content/Weapons/SM_"
+## path, offset, euler, scale, foregrip, muzzle z, height of sights
+const DEF := {
+	"pistol": [P + "service_pistol.glb", Vector3(0, -0.03, 0.0), Vector3(0, -90, 0), 1.0, Vector3(0.02, -0.03, 0.01), 0.17, 0.08],
+	"rifle": [P + "bolt_action_rifle_7_62.glb", Vector3(0, 0.01, 0.24), Vector3(0, -90, 0), 0.92, Vector3(0.0, -0.03, 0.31), 0.79, 0.09],
+	"shotgun": [W + "shotgun.glb", Vector3.ZERO, Vector3.ZERO, 1.0, Vector3(0.0, -0.03, 0.31), 0.75, 0.08],
+	"smg": [W + "smg.glb", Vector3.ZERO, Vector3.ZERO, 1.0, Vector3(0.0, -0.03, 0.17), 0.25, 0.09],
+	"bat": [P + "baseball_bat.glb", Vector3(0, 0.12, 0), Vector3.ZERO, 1.0, Vector3.ZERO, 0.0, 0.0],
+	"crowbar": [P + "crowbar_01.glb", Vector3(0, 0.2, 0), Vector3.ZERO, 1.1, Vector3.ZERO, 0.0, 0.0],
+	"machete": [P + "machete.glb", Vector3(0, 0.08, 0), Vector3(0, 180, 0), 1.0, Vector3.ZERO, 0.0, 0.0],
+	"axe": [P + "wooden_axe_03.glb", Vector3(0, 0.1, 0), Vector3.ZERO, 1.15, Vector3.ZERO, 0.0, 0.0],
+}
+var fore := Vector3.ZERO
+var muzzle := Vector3.ZERO
+var long_gun := false
+## Distance from the shoulder to the grip when aiming.
+var stock := 0.3
+var melee := false
+var flash: OmniLight3D
+var flash_mesh: MeshInstance3D
+var _t := 0.0
+
+
+static func make(id: String) -> WeaponModel:
+	var d: Array = DEF[id]
+	var w := WeaponModel.new()
+	w.name = "Weapon"
+	w.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var root: Node3D = (load(d[0]) as PackedScene).instantiate()
+	root.transform = Transform3D(Basis.from_euler(d[2] * PI / 180.0).scaled(Vector3.ONE * d[3]), d[1])
+	w.add_child(root)
+	w.fore = d[4]
+	w.muzzle = Vector3(0, d[6] * 0.7, d[5])
+	w.melee = d[5] == 0.0
+	w.stock = {"shotgun": 0.38, "rifle": 0.33, "smg": 0.31}.get(id, 0.3)
+	w.long_gun = id in ["rifle", "shotgun", "smg"]
+	if not w.melee:
+		w.flash = OmniLight3D.new()
+		w.flash.light_color = Color(1.0, 0.75, 0.4)
+		w.flash.omni_range = 9.0
+		w.flash.light_energy = 0.0
+		w.flash.visible = false
+		w.flash.position = w.muzzle + Vector3(0, 0, 0.15)
+		w.add_child(w.flash)
+		w.flash_mesh = MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(0.34, 0.34)
+		var m := ShaderMaterial.new()
+		m.shader = load("res://Content/Shaders/muzzle.gdshader")
+		q.material = m
+		w.flash_mesh.mesh = q
+		w.flash_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		w.flash_mesh.position = w.muzzle + Vector3(0, 0, 0.07)
+		w.flash_mesh.visible = false
+		w.add_child(w.flash_mesh)
+	w.set_process(false)
+	return w
+
+
+func fire_flash() -> void:
+	if flash == null:
+		return
+	_t = 0.055
+	flash.visible = true
+	flash.light_energy = 1.2 if Settings.getv("access", "reduce_flashes") else 5.0
+	flash_mesh.visible = not Settings.getv("access", "reduce_flashes")
+	flash_mesh.rotation.z = randf() * TAU
+	flash_mesh.scale = Vector3.ONE * randf_range(0.7, 1.25)
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	if flash == null:
+		set_process(false)
+		return
+	_t -= delta
+	if _t <= 0.0:
+		flash.visible = false
+		flash_mesh.visible = false
+		set_process(false)

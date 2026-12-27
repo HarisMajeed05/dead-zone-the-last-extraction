@@ -1,0 +1,369 @@
+class_name Dresser
+## Set dressing applied to every zone after it is built: posters, stains, cracks, wall fittings, floor litter,
+## leaf drift, flames and drifting particles. Uses its own generator, so gameplay placement never changes.
+
+const D := "res://Content/Environment/Decals/T_decal_%s.png"
+## Poster cells in the 4 x 3 atlas: 0 evacuation 1 signs 2 missing 3 fair 4 meridian 5 hands 6 notice 7 drawing 8 calendar 9 map 10 hazard 11 menu
+const POSTERS := {
+	"prologue": [3, 9, 6, 8], "greywood": [0, 0, 1, 2, 3, 6, 11], "shelter": [1, 2, 5, 7, 7, 7, 8, 9, 0], "mill": [6, 8, 2, 3, 9],
+	"hospital": [1, 1, 5, 5, 10, 4, 0], "blackpine": [9, 3, 6, 8], "meridian": [4, 4, 5, 10, 1], "landing": [2]}
+
+
+static func dress(l: LevelBase) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(l.title)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var k := Kit.new(l, Vector3.ZERO, 0.0, "Fittings")
+	k.indoor = true
+	var zone := l.zone_id if l.zone_id != "" else "greywood"
+	var set_: Array = POSTERS.get(zone, [6])
+	var posters := 0
+	var decals := 0
+	for s: Dictionary in l.wall_spots:
+		var xf: Transform3D = s["xf"]
+		var w: float = s["w"]
+		var h: float = s["h"]
+		var bare: bool = s["mat"] in ["corrugated", "grate", "planks", "planks_grey", "metal_sheet"]
+		if not s["in"]:
+			# Outside walls: weather, moss at the foot, now and then a notice.
+			if decals < 260 and r.randf() < 0.4 and h > 2.6:
+				_decal(l, r, ["leak", "leak", "damp", "crack", "soot"][r.randi() % 5], xf * Vector3(r.randf_range(-0.3, 0.3) * w, r.randf_range(0.55, 0.8) * minf(h, 3.6), 0), xf.basis, r.randf_range(1.6, 3.2), 34.0)
+				decals += 1
+			if decals < 260 and r.randf() < 0.3:
+				_decal(l, r, "moss", xf * Vector3(r.randf_range(-0.3, 0.3) * w, 0.35, 0), xf.basis, r.randf_range(1.0, 2.0), 26.0)
+				decals += 1
+			if not bare and r.randf() < 0.14:
+				_poster(st, r, [0, 2, 6][r.randi() % 3] if zone == "greywood" else set_[r.randi() % set_.size()], xf, r.randf_range(-0.25, 0.25) * w, 1.6)
+			continue
+		if bare:
+			if r.randf() < 0.12:
+				_poster(st, r, set_[r.randi() % set_.size()], xf, 0.0, 1.65)
+			continue
+		var roll := r.randf()
+		if decals < 260 and roll < 0.55:
+			var kind: String = ["leak", "leak", "damp", "crack", "crack", "blood_smear", "blood_spots"][r.randi() % (7 if zone in ["hospital", "greywood", "meridian", "prologue"] else 5)]
+			var y := h - 0.75 if kind == "leak" else r.randf_range(0.9, 1.9)
+			_decal(l, r, kind, xf * Vector3(r.randf_range(-0.35, 0.35) * w, y, 0), xf.basis, r.randf_range(1.2, 2.3), 20.0)
+			decals += 1
+		var off := r.randf_range(-0.28, 0.28) * w
+		roll = r.randf()
+		if roll < 0.30:
+			_poster(st, r, set_[r.randi() % set_.size()], xf, off, r.randf_range(1.5, 1.7))
+			posters += 1
+			if w > 2.4 and r.randf() < 0.45:
+				_poster(st, r, set_[r.randi() % set_.size()], xf, off + 0.72, r.randf_range(1.5, 1.7))
+		elif roll < 0.38:
+			_clock(k, xf, off)
+		elif roll < 0.52 and w > 1.6:
+			_radiator(k, xf, off)
+		elif roll < 0.60:
+			_box(k, xf, Vector3(off, 1.75, 0.09), Vector3(0.5, 0.68, 0.17), "steel")
+			_box(k, xf, Vector3(off + 0.17, 1.75, 0.18), Vector3(0.03, 0.12, 0.02), "trim_dark")
+			_box(k, xf, Vector3(off, (h + 2.05) * 0.5, 0.04), Vector3(0.05, h - 2.08, 0.05), "steel")
+		elif roll < 0.72:
+			_box(k, xf, Vector3(off, 1.2, 0.008), Vector3(0.09, 0.13, 0.016), "trim_white")
+			_box(k, xf, Vector3(off, 1.2, 0.018), Vector3(0.03, 0.05, 0.012), "trim_white")
+		elif roll < 0.80 and w > 1.4 and h < 4.6:
+			# Surface conduit, a small thing that makes a wall look used.
+			_box(k, xf, Vector3(0, h - 0.34, 0.025), Vector3(w - 0.05, 0.035, 0.035), "trim_white")
+		if r.randf() < 0.2 and decals < 300:
+			var floor_kind: String = ["papers", "damp", "leaves_thin", "papers", "blood_smear" if zone in ["hospital", "greywood"] else "damp"][r.randi() % 5]
+			_floor(l, r, floor_kind, xf * Vector3(off, 0.05, r.randf_range(0.7, 1.6)), r.randf_range(0.9, 1.7), 16.0)
+			decals += 1
+	var mesh := st.commit()
+	if mesh and mesh.get_surface_count() > 0:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load("res://Content/Environment/Textures/T_posters.jpg")
+		m.albedo_color = Color(0.78, 0.77, 0.74)
+		m.roughness = 0.92
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		l.add_child(mi)
+	k.commit(l.static_root)
+	_leaves(l, r)
+	_motes(l, zone)
+
+
+static func _box(k: Kit, xf: Transform3D, c: Vector3, s: Vector3, mat: Variant) -> void:
+	k.box(xf * c, s, mat, {"solid": false, "yaw": rad_to_deg(xf.basis.get_euler().y)})
+
+
+static func _clock(k: Kit, xf: Transform3D, off: float) -> void:
+	k.pipe(xf * Vector3(off, 2.25, 0.0), xf * Vector3(off, 2.25, 0.045), 0.17, "trim_dark", 24)
+	k.pipe(xf * Vector3(off, 2.25, 0.04), xf * Vector3(off, 2.25, 0.05), 0.15, "white_clean", 24)
+	_box(k, xf, Vector3(off - 0.03, 2.25, 0.054), Vector3(0.09, 0.012, 0.004), "black")
+	_box(k, xf, Vector3(off, 2.305, 0.054), Vector3(0.009, 0.12, 0.004), "black")
+
+
+static func _radiator(k: Kit, xf: Transform3D, off: float) -> void:
+	for i in 9:
+		_box(k, xf, Vector3(off - 0.44 + i * 0.11, 0.42, 0.085), Vector3(0.075, 0.6, 0.1), "trim_white")
+	_box(k, xf, Vector3(off, 0.18, 0.085), Vector3(1.02, 0.05, 0.06), "trim_white")
+	_box(k, xf, Vector3(off, 0.66, 0.085), Vector3(1.02, 0.05, 0.06), "trim_white")
+	k.pipe(xf * Vector3(off + 0.56, 0.0, 0.085), xf * Vector3(off + 0.56, 0.2, 0.085), 0.018, "steel", 8)
+
+
+static func _poster(st: SurfaceTool, r: RandomNumberGenerator, cell: int, xf: Transform3D, x: float, y: float) -> void:
+	var s := r.randf_range(0.85, 1.12)
+	var hw := 0.235 * s
+	var hh := 0.312 * s
+	var tilt := r.randf_range(-0.05, 0.05)
+	var u0 := (cell % 4) / 4.0
+	var v0 := int(cell / 4.0) / 3.0
+	var curl := r.randf_range(0.004, 0.035)
+	# Two strips so a lower corner can lift off the wall.
+	var rows := [[1.0, 0.004], [-0.45, 0.004], [-1.0, curl]]
+	for i in 2:
+		var a: Array = rows[i]
+		var b: Array = rows[i + 1]
+		var q: Array = [[-1.0, a], [1.0, a], [1.0, b], [-1.0, b]]
+		for j: int in [0, 1, 2, 0, 2, 3]:
+			var p: Array = q[j]
+			var loc := Vector2(p[0] * hw, p[1][0] * hh).rotated(tilt)
+			st.set_normal(xf.basis.z)
+			st.set_uv(Vector2(u0 + (p[0] * 0.5 + 0.5) * 0.25, v0 + (0.5 - p[1][0] * 0.5) / 3.0))
+			st.add_vertex(xf * Vector3(x + loc.x, y + loc.y, float(p[1][1]) + 0.012))
+
+
+static func _decal(l: LevelBase, r: RandomNumberGenerator, kind: String, pos: Vector3, basis: Basis, size: float, far: float) -> void:
+	var d := Decal.new()
+	d.texture_albedo = load(D % kind)
+	d.size = Vector3(size, 0.5, size)
+	# Decals project along -Y; turn that toward the wall.
+	d.transform = Transform3D(basis * Basis(Vector3.RIGHT, PI * 0.5), pos)
+	if kind in ["crack", "blood_smear", "blood_spots", "damp", "soot"]:
+		d.rotate_object_local(Vector3.UP, r.randf_range(-0.5, 0.5) if kind == "blood_smear" else r.randf() * TAU)
+	d.modulate = Color(1, 1, 1, r.randf_range(0.8, 1.0))
+	_fade(d, far)
+	l.add_child(d)
+
+
+static func _floor(l: LevelBase, r: RandomNumberGenerator, kind: String, pos: Vector3, size: float, far: float) -> void:
+	var d := Decal.new()
+	d.texture_albedo = load(D % kind)
+	d.size = Vector3(size, 0.6, size)
+	d.position = pos
+	d.rotation.y = r.randf() * TAU
+	d.modulate = Color(1, 1, 1, r.randf_range(0.7, 1.0))
+	d.normal_fade = 0.5
+	_fade(d, far)
+	l.add_child(d)
+
+
+static func _fade(d: Decal, far: float) -> void:
+	d.cull_mask = 1
+	d.upper_fade = 0.05
+	d.lower_fade = 0.05
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = far
+	d.distance_fade_length = far * 0.3
+
+
+## Fallen leaves as ground cards: thick under trees and along kerbs, thin elsewhere.
+static func _leaves(l: LevelBase, r: RandomNumberGenerator) -> void:
+	if l._hsize == 0:
+		return
+	var dens: float = Settings.getv("graphics", "foliage")
+	var cells := {}
+	var b := l.bounds.grow(-14.0)
+	for i in int(b.get_area() * 0.075 * dens):
+		var x := r.randf_range(b.position.x, b.end.x)
+		var z := r.randf_range(b.position.y, b.end.y)
+		var pd := l.path_dist(x, z)
+		if l.blocked(x, z) and not (pd > -1.4 and pd < 0.3):
+			continue
+		if pd < -1.2 and r.randf() < 0.85:
+			continue
+		var h := l.height(x, z)
+		if l.water_depth(Vector3(x, h - 0.1, z)) > 0.0:
+			continue
+		var n := Vector3(l.height(x - 0.5, z) - l.height(x + 0.5, z), 1.0, l.height(x, z - 0.5) - l.height(x, z + 0.5)).normalized()
+		var lift := 0.115 if pd < 0.25 else 0.03
+		var s := r.randf_range(0.7, 1.7)
+		var right := n.cross(Vector3.BACK).normalized()
+		var basis := Basis(right, n, right.cross(n)) * Basis(Vector3.UP, r.randf() * TAU)
+		var key := Vector3i(floori(x / 24.0), floori(z / 24.0), 0 if r.randf() < 0.5 else 1)
+		if not cells.has(key):
+			cells[key] = []
+		cells[key].append(Transform3D(basis.scaled(Vector3.ONE * s), Vector3(x, h + lift, z)))
+	var meshes: Array = []
+	for t: String in ["leaves", "leaves_thin"]:
+		var q := PlaneMesh.new()
+		q.size = Vector2.ONE
+		q.subdivide_width = 1
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load(D % t)
+		m.albedo_color = Color(0.62, 0.6, 0.56)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.45
+		m.roughness = 0.8
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		q.material = m
+		meshes.append(q)
+	for key: Vector3i in cells:
+		var g := l._multi(meshes[key.z], cells[key], null, 0.0, 34.0)
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Things that hang in the air: dust in rooms, a few falling leaves outside, spores where the fever is thick.
+static func _motes(l: LevelBase, zone: String) -> void:
+	var p := GPUParticles3D.new()
+	p.amount = 90
+	p.lifetime = 9.0
+	p.preprocess = 9.0
+	p.visibility_aabb = AABB(Vector3(-9, -5, -9), Vector3(18, 10, 18))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(8, 3, 8)
+	pm.gravity = Vector3(0, -0.012, 0)
+	pm.initial_velocity_min = 0.02
+	pm.initial_velocity_max = 0.1
+	pm.spread = 180.0
+	pm.scale_min = 0.5
+	pm.scale_max = 1.6
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.12
+	pm.turbulence_noise_scale = 3.0
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.011, 0.011)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.9, 0.86, 0.74, 0.5) if zone != "meridian" else Color(0.85, 0.9, 0.95, 0.5)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 0.3
+	m.distance_fade_max_distance = 1.4
+	q.material = m
+	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	l.add_child(p)
+	l.followers.append(p)
+	if zone in ["prologue", "landing", "meridian", "hospital"]:
+		return
+	var f := GPUParticles3D.new()
+	f.amount = 26
+	f.lifetime = 8.0
+	f.preprocess = 8.0
+	f.visibility_aabb = AABB(Vector3(-16, -12, -16), Vector3(32, 24, 32))
+	var fm := ParticleProcessMaterial.new()
+	fm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	fm.emission_box_extents = Vector3(14, 2, 14)
+	fm.emission_shape_offset = Vector3(0, 6, 0)
+	fm.gravity = Vector3(0.25, -0.35, 0.1)
+	fm.initial_velocity_max = 0.4
+	fm.spread = 180.0
+	fm.angular_velocity_min = -120.0
+	fm.angular_velocity_max = 160.0
+	fm.particle_flag_rotate_y = true
+	fm.turbulence_enabled = true
+	fm.turbulence_noise_strength = 0.9
+	fm.collision_mode = ParticleProcessMaterial.COLLISION_DISABLED
+	f.process_material = fm
+	var lq := QuadMesh.new()
+	lq.size = Vector2(0.055, 0.03)
+	var lm := StandardMaterial3D.new()
+	lm.albedo_color = Color(0.32, 0.18, 0.07)
+	lm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lm.roughness = 0.9
+	lq.material = lm
+	f.draw_pass_1 = lq
+	l.add_child(f)
+	l.followers.append(f)
+
+
+## A living fire: crossed flame cards, embers and smoke. size is the flame height in metres.
+static func fire(l: LevelBase, pos: Vector3, size := 0.9, group := "", on := true, tint := Color(1.0, 0.42, 0.1)) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	l.add_child(root)
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://Content/Shaders/flame.gdshader")
+	sm.set_shader_parameter("tint", tint)
+	for i in 2:
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(size * 0.95, size * 1.25)
+		q.center_offset = Vector3(0, size * 0.55, 0)
+		mi.mesh = q
+		mi.material_override = sm
+		mi.set_instance_shader_parameter("phase", float(i) * 3.7 + fmod(pos.x, 5.0))
+		mi.position = Vector3(0, 0, 0.09 * i - 0.05)
+		mi.scale = Vector3.ONE * (1.0 - i * 0.28)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	for kind: int in 2:
+		var p := GPUParticles3D.new()
+		p.amount = 14 if kind == 0 else 16
+		p.lifetime = 1.6 if kind == 0 else 4.5
+		p.preprocess = 3.0
+		p.visibility_aabb = AABB(Vector3(-2, 0, -2), Vector3(4, 7, 4))
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		pm.emission_sphere_radius = size * 0.18
+		pm.direction = Vector3.UP
+		pm.spread = 16.0 if kind == 0 else 9.0
+		pm.initial_velocity_min = 0.7 if kind == 0 else 0.6
+		pm.initial_velocity_max = 1.7 if kind == 0 else 1.0
+		pm.gravity = Vector3(0.15, 0.3, 0.05)
+		pm.turbulence_enabled = true
+		pm.turbulence_noise_strength = 0.8 if kind == 0 else 0.35
+		var q := QuadMesh.new()
+		var m := StandardMaterial3D.new()
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		if kind == 0:
+			q.size = Vector2(0.014, 0.014)
+			m.albedo_color = Color(tint.r * 4.0, tint.g * 4.0, tint.b * 4.0, 0.9)
+		else:
+			q.size = Vector2(size * 0.7, size * 0.7)
+			m.albedo_texture = _puff()
+			m.albedo_color = Color(0.12, 0.12, 0.125, 0.16)
+			pm.scale_min = 0.6
+			pm.scale_max = 1.5
+			var c := CurveTexture.new()
+			var cu := Curve.new()
+			cu.max_value = 3.0
+			cu.add_point(Vector2(0, 0.4))
+			cu.add_point(Vector2(1, 2.6))
+			c.curve = cu
+			pm.scale_curve = c
+			var g := GradientTexture1D.new()
+			var gr := Gradient.new()
+			gr.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+			gr.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+			g.gradient = gr
+			pm.color_ramp = g
+			p.position.y = size * 0.9
+		q.material = m
+		p.process_material = pm
+		p.draw_pass_1 = q
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(p)
+	if group != "":
+		if not l.lamps.has(group):
+			l.lamps[group] = []
+		l.lamps[group].append(root)
+		root.visible = on
+
+
+static var _puff_tex: GradientTexture2D
+
+
+static func _puff() -> Texture2D:
+	if _puff_tex == null:
+		_puff_tex = GradientTexture2D.new()
+		_puff_tex.fill = GradientTexture2D.FILL_RADIAL
+		_puff_tex.fill_from = Vector2(0.5, 0.5)
+		_puff_tex.fill_to = Vector2(0.5, 0.0)
+		var g := Gradient.new()
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)])
+		g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+		_puff_tex.gradient = g
+	return _puff_tex
