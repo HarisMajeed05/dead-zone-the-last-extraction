@@ -1,0 +1,295 @@
+extends LevelBase
+## Chapter 9: the Meridian Research Annex before dawn. Landmark: the transmitter mast over the donor ward.
+
+const H := 3.8
+
+
+func build() -> void:
+	title = "Meridian Research Annex"
+	ambience = "lab"
+	bounds = Rect2(-100, -100, 200, 200)
+	rough_amp = 0.5
+	edge_rise = 13.0
+	make_env({"sky": "qwantani_dusk_2_puresky", "sky_energy": 0.42, "sky_rot": 160.0, "ambient": 1.0, "ambient_sky": 0.5, "ambient_color": Color(0.24, 0.32, 0.42), "sun_energy": 0.55, "sun_color": Color(0.72, 0.78, 1.0), "sun_pitch": -16.0, "sun_yaw": 150.0,
+		"fog": 0.006, "fog_color": Color(0.16, 0.19, 0.25), "vol": 0.012, "wet": 0.75, "wind": 0.3, "exposure": 1.75, "contrast": 1.14, "saturation": 0.9, "dark": 0.7})
+	var lane := [Vector2(0, 100), Vector2(0, 74), Vector2(0, 46)]
+	add_path(lane, 8.0)
+	add_path([Vector2(0, -56), Vector2(0, -100)], 7.0)
+	add_path([Vector2(-6, 76), Vector2(-38, 66), Vector2(-58, 46), Vector2(-56, 28)], 2.2, 3.0)
+	add_flat(Rect2(-56, -58, 112, 106), 0.0, 8.0)
+	add_flat(Rect2(-60, 24, 6, 14), -1.0, 3.0)
+	make_terrain(["brown_mud_leaves_01", "withered_grass", "brown_mud_02", "gravel_road"], Vector4(0.33, 0.4, 0.3, 0.3), Color(0.5, 0.52, 0.48))
+	road(lane, 8.0, "asphalt", {"marks": true})
+	road([Vector2(0, -52), Vector2(0, -100)], 7.0, "asphalt", {"marks": true})
+	_grounds()
+	_shell()
+	_rooms()
+	_gameplay()
+
+
+func _D(at: float, id: String, o := {}) -> Dictionary:
+	var d := {"kind": "door", "at": at, "w": 1.3, "h": 2.3, "id": id, "mat": "door_white", "trim": "trim_dark"}
+	d.merge(o, true)
+	return d
+
+
+func _grounds() -> void:
+	var k := Kit.new(self, Vector3.ZERO, 0.0, "AnnexGrounds")
+	k.grime_base = -5.0
+	k.box(Vector3(0, -0.03, 31), Vector3(88, 0.1, 34), "asphalt")
+	k.box(Vector3(0, -0.03, -48), Vector3(60, 0.1, 15), "asphalt")
+	# Guard post beside the vehicle bay.
+	k.commit(static_root)
+	var g := Kit.new(self, Vector3(12, 0.05, 45), 0.0, "GuardPost")
+	g.room(Rect2(-2.5, -4, 5, 4), 0.05, 2.7, "concrete", "plaster_white", "lino", {"n": [_D(2.5, "guard_door")], "w": [{"kind": "broken", "at": 2.0, "w": 2.2, "h": 1.2, "y": 1.0, "trim": "trim_dark"}], "s": [{"kind": "window", "at": 2.5, "w": 3.0, "h": 1.2, "y": 1.0, "trim": "trim_dark"}]}, {"eave": 0.4})
+	Builders.p(self, g, "metal_office_desk", Vector3(-1.2, 0.08, -1.0), 180.0)
+	Builders.box_loot(self, g, "weapons locker", "military", Vector3(1.8, 0.08, -0.8), 180.0, "worn_metal_rack", {"up": 1.0})
+	lamp(g.world(Vector3(0, 2.3, -2)), Builders.COLD, 1.8, 7.0, {"shadow": true})
+	g.commit(static_root)
+	# Fence. South gate stands open; the drain goes under the west side.
+	fence(Vector2(-54, 48), Vector2(-5, 48))
+	fence(Vector2(5, 48), Vector2(54, 48))
+	fence(Vector2(54, 48), Vector2(54, -56))
+	fence(Vector2(-54, -56), Vector2(-54, 26))
+	fence(Vector2(-54, 34), Vector2(-54, 48))
+	fence(Vector2(-54, -56), Vector2(-5, -56))
+	fence(Vector2(5, -56), Vector2(54, -56))
+	for z: float in [48.0, -56.0]:
+		var a := Kit.new(self, Vector3(0, 0, z), 0.0, "Gate%d" % int(z))
+		for x: float in [-5.0, 5.0]:
+			a.box(Vector3(x, 2.4, 0), Vector3(0.8, 4.8, 0.8), "concrete")
+			glow_box(Vector3(x, 5.0, z), Vector3(0.3, 0.3, 0.3), Color(1.0, 0.6, 0.2), 6.0)
+			lamp(Vector3(x, 4.8, z + signf(z) * 1.0), Color(1.0, 0.62, 0.3), 2.6, 12.0, {"shadow": x < 0})
+		a.box(Vector3(0, 5.2, 0), Vector3(11, 0.5, 0.3), "trim_dark")
+		a.text("MERIDIAN ANNEX" if z > 0 else "NORTH GATE   GREEN PLACARD ONLY", Vector3(0, 5.2, 0.17), 0.0, 0.4, Color(0.75, 0.85, 0.85), 0.4, Builders.SIGN_FONT)
+		a.text("THANK YOU FOR WAITING", Vector3(0, 5.2, -0.17), 180.0, 0.4, Color(0.75, 0.85, 0.85), 0.4, Builders.SIGN_FONT)
+		a.commit(static_root)
+	var c := Kit.new(self, Vector3(-54, -1.0, 30), 90.0, "Drain")
+	for sx: float in [-1.0, 1.0]:
+		c.box(Vector3(sx * 1.5, 0.8, 0), Vector3(0.4, 2.8, 8.0), "concrete_dirty")
+	c.box(Vector3(0, 2.3, 0), Vector3(3.4, 0.3, 8.0), "concrete_dirty")
+	c.commit(static_root)
+	squeezes.append(AABB(Vector3(-58, -1.5, 28.6), Vector3(8, 3, 2.8)))
+	# Evacuation B, still in its numbers.
+	for i in 4:
+		var b := Kit.new(self, on_ground(-34.0 + i * 5.2, 32, 0.05), 90.0, "Bus%d" % (i + 1))
+		load("res://Source/DZWorld/levels/landing.gd").bus(b, "bus_grey")
+		b.text(str(i + 1), Vector3(6.04, 2.2, 0), 90.0, 0.8, Color(0.05, 0.05, 0.05), 0.0, Builders.SIGN_FONT)
+		b.commit(static_root)
+	for q: Array in [["wooden_military_crate", 20, 30, 0], ["wooden_military_crate", 21.6, 31, 20], ["concrete_road_barrier", 6, 36, 10], ["concrete_road_barrier", -8, 40, 0], ["concrete_road_barrier", 28, 24, 90], ["Barrel_02", 34, 34, 0], ["Barrel_01", 35, 33, 0], ["vintage_suitcase", -29, 24, 10], ["vintage_suitcase", -28, 24.6, 50], ["vintage_suitcase", -23, 23.6, 80], ["vintage_suitcase", -12, 24.4, 120], ["wheelchair_01", -14.6, 24, 40], ["concrete_road_barrier", -6, -48, 20], ["concrete_road_barrier", 8, -50, -10], ["wooden_military_crate", 16, -48, 0]]:
+		prop(q[0], on_ground(q[1], q[2], 0.04), q[3], {"cover": true})
+	Builders.wreck(self, "car_pickup", 30, 40, 100, {"loot": true, "paint": Color(0.12, 0.14, 0.13)})
+	for q: Array in [[-40, 22, 160], [24, 22, 200], [-20, -44, 20], [20, -44, -20]]:
+		prop("portable_searchlight", on_ground(q[0], q[1], 0.05), q[2])
+		lamp(on_ground(q[0], q[1], 2.0), Builders.COLD, 7.0, 26.0, {"spot": true, "dir": Vector3(-q[0] * 0.02, -0.15, signf(q[1])), "angle": 38.0, "shadow": true})
+	var keep := func(x: float, z: float) -> bool: return absf(x) > 58.0 or z > 52.0 or z < -60.0
+	forest(bounds, 4.6, ["fir_a", "fir_b", "fir_c", "bare_a"], {"clear": 3.0, "density": 0.82, "keep": keep})
+	undergrowth(Rect2(-90, -90, 180, 180), 1.2, {"clear": 0.5})
+
+
+func _shell() -> void:
+	var k := Kit.new(self, Vector3(0, 0.1, 0), 0.0, "Annex")
+	map_building(k.node.position, 0.0, Rect2(-36, -40, 72, 54))
+	var out := "white_clean"
+	var inn := "lab_wall"
+	var W := func(at: float, w := 3.4) -> Dictionary: return {"kind": "window", "at": at, "w": w, "h": 1.5, "y": 1.1, "trim": "trim_dark", "glass": "glass", "plain": true}
+	k.box(Vector3(0, -0.12, -13), Vector3(72.6, 0.24, 54.6), "concrete")
+	k.wall(Vector2(36, 14), Vector2(-36, 14), 0.06, H, out, inn, [W.call(5.0), W.call(11.0), W.call(17.0), W.call(26.0, 4.0), {"kind": "gap", "at": 36.0, "w": 3.0, "h": 2.7}, W.call(46.0, 4.0), W.call(55.0), W.call(61.0), W.call(67.0)], 0.36)
+	k.wall(Vector2(-36, 14), Vector2(-36, -40), 0.06, H, out, inn, [_D(7.0, "staff_door", {"mat": "door_metal"}), W.call(20.0), W.call(26.0), W.call(48.0)], 0.36)
+	k.wall(Vector2(36, -40), Vector2(36, 14), 0.06, H, out, inn, [W.call(6.0), W.call(13.0), W.call(26.0), W.call(34.0), W.call(47.0)], 0.36)
+	k.wall(Vector2(-36, -40), Vector2(36, -40), 0.06, H, out, inn, [W.call(8.0), W.call(16.0), _D(36.0, "north_exit", {"mat": "door_metal", "w": 1.8, "lock": "flag", "locked_text": "Sealed. Containment is holding it."}), W.call(54.0), W.call(62.0)], 0.36)
+	k.box(Vector3(0, 3.4, 14.22), Vector3(72, 0.7, 0.1), "trim_dark", {"solid": false})
+	k.text("MERIDIAN  RESEARCH ANNEX", Vector3(0, 3.4, 14.3), 0.0, 0.55, Color(0.8, 0.9, 0.9), 0.5, Builders.SIGN_FONT)
+	k.slab(Rect2(-36.4, -40.4, 72.8, 54.8), H + 0.28, 0.2, "bitumen", "ceiling_lab")
+	k.box(Vector3(0, H + 0.7, 14.2), Vector3(72.8, 0.9, 0.3), out, {"solid": false})
+	k.box(Vector3(14, H + 2.4, -22), Vector3(20, 4.2, 14), out)
+	for i in 4:
+		k.pipe(Vector3(6 + i * 5.0, H + 4.4, -22), Vector3(6 + i * 5.0, H + 7.6, -22), 0.7, "steel", 16)
+	k.indoor = true
+	k.slab(Rect2(-36, -40, 72, 54), 0.08, 0.1, "tiles_floor", "tiles_floor")
+	k.partition(Vector2(-36, 0), Vector2(36, 0), 0.06, H, inn, [_D(36.0, "lab_gate", {"w": 1.9, "lock": "flag", "locked_text": "Security door. The terminal is by the desk."})])
+	k.partition(Vector2(-14, 0), Vector2(-14, 14), 0.06, H, inn, [_D(7.0, "lockers_door")])
+	k.partition(Vector2(14, 0), Vector2(14, 14), 0.06, H, inn, [_D(7.0, "canteen_door", {"open": true})])
+	k.partition(Vector2(-3, -40), Vector2(-3, 0), 0.06, H, inn, [_D(6.0, "tx_door"), _D(18.0, "server_door"), _D(32.0, "assay_door")])
+	k.partition(Vector2(3, -40), Vector2(3, 0), 0.06, H, inn, [_D(15.0, "cold_store"), _D(30.0, "ward_door", {"w": 1.8})])
+	for z: float in [-28.0, -16.0]:
+		k.partition(Vector2(-36, z), Vector2(-3, z), 0.06, H, inn)
+	k.partition(Vector2(3, -20), Vector2(36, -20), 0.06, H, inn)
+	k.partition(Vector2(14, -40), Vector2(14, -20), 0.06, H, inn, [_D(15.0, "wren_door", {"mat": "door_wood"})])
+	k.partition(Vector2(3, -30), Vector2(14, -30), 0.06, H, inn, [])
+	for s: float in [-1.0, 1.0]:
+		k.box(Vector3(2.9 * s, 0.16, -20), Vector3(0.04, 0.2, 40), "trim_dark", {"solid": false})
+	k.indoor = false
+	# Mast.
+	for i in 12:
+		var w0 := 1.3 - i * 0.09
+		var w1 := 1.3 - (i + 1) * 0.09
+		var c := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
+		for j in 4:
+			var a: Vector2 = c[j]
+			var b: Vector2 = c[(j + 1) % 4]
+			k.pipe(Vector3(-22 + a.x * w0, 4 + i * 2.4, -34 + a.y * w0), Vector3(-22 + a.x * w1, 6.4 + i * 2.4, -34 + a.y * w1), 0.07, "steel", 6)
+			k.pipe(Vector3(-22 + a.x * w0, 4 + i * 2.4, -34 + a.y * w0), Vector3(-22 + b.x * w1, 6.4 + i * 2.4, -34 + b.y * w1), 0.035, "steel", 5)
+	k.commit(static_root)
+	glow_box(Vector3(-22, 33.2, -34), Vector3(0.6, 0.6, 0.6), Color(1, 0.1, 0.08), 14.0)
+	landmark("Meridian mast", Vector3(-22, 32, -34))
+
+
+func _tb(k: Kit, x: float, z: float, o := {}) -> void:
+	var d := {"on": true, "energy": 3.0, "range": 12.0, "color": Color(0.84, 0.95, 1.0)}
+	d.merge(o, true)
+	Builders.tube(self, k, Vector3(x, H - 0.05, z), d)
+
+
+func _rooms() -> void:
+	var k := Kit.new(self, Vector3(0, 0.19, 0), 0.0, "AnnexRooms")
+	k.indoor = true
+	# Lobby.
+	k.box(Vector3(6.6, 0.55, 3.4), Vector3(6.0, 1.1, 0.8), "white_clean", {"top": "laminate"})
+	Builders.p(self, k, "classic_laptop", Vector3(7.8, 1.1, 3.4), 180.0, {"solid": false})
+	for i in 5:
+		Builders.p(self, k, "plastic_monobloc_chair_01", Vector3(-12.8, 0, 2.6 + i * 1.3), 90.0, {"solid": i % 2 == 0})
+	Builders.p(self, k, "potted_plant_04", Vector3(-12.6, 0, 12.6), 0.0)
+	Builders.p(self, k, "potted_plant_04", Vector3(12.8, 0, 12.6), 40.0)
+	k.text("NOW SERVING\n215", Vector3(-6.5, 2.5, 0.12), 0.0, 0.55, Color(1.0, 0.35, 0.2), 1.0, Builders.SIGN_FONT)
+	k.box(Vector3(-6.5, 2.5, 0.09), Vector3(3.0, 1.4, 0.04), "black", {"solid": false})
+	_tb(k, -5, 7, {"shadow": true})
+	_tb(k, 6, 7, {"flicker": 0.5})
+	# Lockers and canteen.
+	for i in 9:
+		k.box(Vector3(-34.0 + i * 1.0, 0.95, 0.5), Vector3(0.94, 1.9, 0.6), "blue_metal")
+	for i in 2:
+		Builders.p(self, k, "painted_wooden_bench", Vector3(-28 + i * 6.0, 0, 6.0), 0.0, {"cover": true})
+	Builders.box_loot(self, k, "staff locker", "medical", Vector3(-24.6, 0, 0.6), 0.0, "", {"up": 1.0})
+	_tb(k, -25, 7, {"shadow": true})
+	for i in 3:
+		Builders.p(self, k, "dining_table", Vector3(20 + i * 5.4, 0, 7.6), 0.0, {"scale": 0.75, "cover": true})
+	Builders.box_loot(self, k, "canteen cupboard", "store", Vector3(34.8, 0, 3.0), -90.0, "painted_wooden_cabinet", {"up": 0.7})
+	_tb(k, 25, 7, {"shadow": true})
+	# Spine corridor.
+	for i in 4:
+		_tb(k, 0, -5 - i * 10.0, {"flicker": 0.7 if i == 2 else 0.0, "shadow": i % 2 == 0})
+	Builders.p(self, k, "wheelchair_01", Vector3(1.9, 0, -14.0), 200.0)
+	Builders.p(self, k, "industrial_storage_cart", Vector3(-2.0, 0, -24.4), 90.0, {"cover": true})
+	# Assay lab.
+	for i in 3:
+		k.box(Vector3(-30 + i * 8.6, 0.46, -8.0), Vector3(5.0, 0.92, 1.5), "white_clean", {"top": "steel"})
+		Builders.p(self, k, ["industrial_microscope", "chemistry_set", "industrial_microscope"][i], Vector3(-30.6 + i * 8.6, 0.92, -8.0), i * 60.0, {"solid": false})
+		covers.append(k.world(Vector3(-30 + i * 8.6, 0, -6.4)))
+	for i in 4:
+		Builders.p(self, k, "steel_frame_shelves_03", Vector3(-32 + i * 4.0, 0, -15.3), 0.0)
+	Builders.box_loot(self, k, "reagent fridge", "medical", Vector3(-6.0, 0, -15.2), 0.0, "painted_wooden_cabinet", {"up": 0.7})
+	_tb(k, -28, -7, {"shadow": true})
+	_tb(k, -12, -7, {})
+	# Server room.
+	for r in 2:
+		for i in 6:
+			k.box(Vector3(-32 + i * 4.0, 1.05, -19.6 - r * 4.6), Vector3(2.6, 2.1, 0.9), "trim_dark")
+			for j in 4:
+				glow_box(k.world(Vector3(-32.9 + i * 4.0 + j * 0.5, 0.7 + (j * 7 + i) % 5 * 0.25, -19.13 - r * 4.6)), Vector3(0.06, 0.04, 0.03), Color(0.3, 0.8, 1.0) if (i + j) % 3 else Color(1.0, 0.6, 0.2), 5.0)
+	lamp(k.world(Vector3(-28, 2.4, -22)), Color(0.35, 0.65, 1.0), 2.4, 12.0, {"shadow": true})
+	lamp(k.world(Vector3(-12, 2.4, -22)), Color(0.35, 0.65, 1.0), 2.0, 11.0)
+	# Transmitter room.
+	k.box(Vector3(-22, 1.1, -38.6), Vector3(9.0, 2.2, 1.0), "trim_dark")
+	k.box(Vector3(-22, 0.5, -35.4), Vector3(6.0, 1.0, 1.0), "steel")
+	Builders.p(self, k, "vintage_radio_transceiver", Vector3(-20.4, 1.0, -35.4), 0.0, {"solid": false})
+	for i in 10:
+		glow_box(k.world(Vector3(-25.6 + i * 0.8, 1.5 + (i % 3) * 0.2, -38.07)), Vector3(0.1, 0.1, 0.03), Color(1.0, 0.7, 0.3), 5.0)
+	k.pipe(Vector3(-22, 2.2, -38.6), Vector3(-22, H, -38.6), 0.2, "rust", 12)
+	_tb(k, -22, -33, {"shadow": true})
+	_tb(k, -9, -34, {})
+	# Donor ward: numbers over every bed, and names added by hand.
+	for r in 2:
+		for i in 7:
+			var at := Vector3(6.6 + i * 4.4, 0, -2.6 - r * 14.6)
+			Builders.p(self, k, "old_bed_frame", at, 0.0, {"cover": true})
+			k.box(at + Vector3(0, 0.45, 0), Vector3(0.9, 0.2, 1.8), "white_clean", {"solid": false})
+			k.pipe(at + Vector3(0.8, 0, 0.6), at + Vector3(0.8, 1.9, 0.6), 0.02, "steel", 6)
+			k.box(at + Vector3(0.8, 1.7, 0.6), Vector3(0.18, 0.28, 0.06), Mats.plain(Color(0.4, 0.28, 0.12), 0.3, 0.0), {"solid": false})
+			var n := 81 + r * 7 + i
+			k.text(str(n), at + Vector3(0, 2.3, 0), 0.0 if r else 180.0, 0.4, Color(0.2, 0.22, 0.24), 0.0, Builders.SIGN_FONT)
+	_tb(k, 11, -10, {"shadow": true})
+	_tb(k, 28, -10, {"flicker": 0.4})
+	# Curtained bays, drip stands and what the staff left when they ran.
+	for i in 6:
+		for z: float in [-2.8, -17.0]:
+			var x := 8.8 + i * 4.4
+			k.pipe(Vector3(x, 2.25, z - 1.3), Vector3(x, 2.25, z + 1.3), 0.014, "steel_plain", 6)
+			if (i + int(z)) % 3 != 0:
+				for j in 7:
+					k.box(Vector3(x + 0.04 * (1 if j % 2 else -1), 1.28, z - 1.1 + j * 0.34), Vector3(0.012, 1.86, 0.36), "curtain", {"solid": false, "yaw": 16.0 if j % 2 else -16.0})
+	k.box(Vector3(20, 0.48, -10.2), Vector3(6.0, 0.96, 1.1), "white_clean", {"top": "steel"})
+	for q: Array in [["industrial_storage_cart", 10.0, -9.0, 20], ["industrial_storage_cart", 30.0, -11.4, 80], ["wheelchair_01", 14.6, -8.4, 210], ["wheelchair_01", 26.6, -7.4, 30], ["plastic_monobloc_chair_01", 17.0, -12.0, 160], ["plastic_monobloc_chair_01", 23.6, -8.6, 10], ["old_bed_frame", 33.0, -9.0, 65], ["metal_trash_can", 5.0, -10.6, 0]]:
+		Builders.p(self, k, q[0], Vector3(q[1], 0, q[2]), q[3], {"cover": true})
+	for q: Array in [["industrial_microscope", 18.6], ["medical_box", 20.0], ["classic_laptop", 21.6]]:
+		Builders.p(self, k, q[0], Vector3(q[1], 0.99, -10.2), q[1] * 40.0, {"solid": false})
+	# Lobby seating, a queue that never moved.
+	for r in 2:
+		for i in 4:
+			Builders.p(self, k, "plastic_monobloc_chair_01", Vector3(-8.6 + i * 1.0, 0, 7.6 + r * 1.9), (r * 4 + i) * 9.0, {"solid": i % 2 == 0})
+	for i in 5:
+		k.pipe(Vector3(-2.6 + i * 1.5, 0, 6.0), Vector3(-2.6 + i * 1.5, 0.95, 6.0), 0.03, "steel_plain", 8)
+		k.pipe(Vector3(-2.6 + i * 1.5, 0, 6.0), Vector3(-2.6 + i * 1.5, 0.03, 6.0), 0.16, "trim_dark", 14)
+		if i < 4:
+			k.box(Vector3(-1.85 + i * 1.5, 0.86, 6.0), Vector3(1.5, 0.05, 0.008), "trim_red", {"solid": false})
+	for q: Array in [["vintage_suitcase", -7.0, 10.8, 20], ["vintage_suitcase", -5.8, 6.4, 100], ["vintage_suitcase", 2.2, 11.6, 60], ["wheelchair_01", 9.6, 10.6, 220], ["metal_trash_can", 13.0, 1.2, 0], ["Television_01", -13.2, 11.0, 90]]:
+		Builders.p(self, k, q[0], Vector3(q[1], 0, q[2]), q[3], {"cover": q[0] == "wheelchair_01"})
+	# Assay lab and offices: more than three benches.
+	for i in 3:
+		k.box(Vector3(-30 + i * 8.6, 0.46, -3.0), Vector3(4.4, 0.92, 1.0), "white_clean", {"top": "steel"})
+		Builders.p(self, k, ["chemistry_set", "classic_laptop", "industrial_microscope"][i], Vector3(-29.4 + i * 8.6, 0.95, -3.0), i * 90.0, {"solid": false})
+		Builders.p(self, k, "bar_chair_round_01", Vector3(-28.0 + i * 8.6, 0, -5.4), 0.0, {"solid": false})
+	for q: Array in [["sofa_02", 18.6, -23.0, 0], ["round_wooden_table_01", 21.0, -25.6, 0], ["drawer_cabinet", 34.8, -28.0, -90], ["drawer_cabinet", 34.8, -29.4, -90], ["wooden_bookshelf_worn", 15.0, -34.0, 90], ["wooden_bookshelf_worn", 15.0, -36.0, 90], ["cardboard_box_01", 31.6, -36.0, 20], ["cardboard_box_01", 32.4, -35.4, 60], ["cardboard_box_01", 31.9, -35.0, 5], ["vintage_suitcase", 26.0, -34.8, 80], ["potted_plant_04", 15.2, -21.2, 0], ["ArmChair_01", 21.6, -29.0, 40]]:
+		Builders.p(self, k, q[0], Vector3(q[1], 0, q[2]), q[3], {"cover": true, "scale": 0.8 if q[0].begins_with("round") else 1.0})
+	k.box(Vector3(17.6, 0.02, -24.2), Vector3(5.0, 0.03, 3.6), "blanket", {"solid": false})
+	# Cold store.
+	for i in 3:
+		Builders.p(self, k, "steel_frame_shelves_03", Vector3(5.4 + i * 3.2, 0, -29.3), 0.0)
+	lamp(k.world(Vector3(8.5, 2.6, -25)), Builders.COLD, 2.6, 9.0, {"shadow": true, "vol": 1.5})
+	# Wren's office: the only warm room in the building.
+	k.box(Vector3(25, 0.1, -30), Vector3(12, 0.03, 9), "carpet", {"solid": false})
+	Builders.p(self, k, "metal_office_desk", Vector3(28, 0, -31.5), 180.0)
+	Builders.p(self, k, "ArmChair_01", Vector3(24.0, 0, -27.6), 200.0, {"cover": true})
+	for i in 4:
+		Builders.p(self, k, "wooden_bookshelf_worn", Vector3(17.5 + i * 4.2, 0, -39.3), 0.0)
+	Builders.p(self, k, "potted_plant_04", Vector3(34.6, 0, -21.4), 0.0)
+	lamp(k.world(Vector3(29.4, 1.5, -31.2)), Builders.WARM, 3.0, 10.0, {"shadow": true})
+	lamp(k.world(Vector3(18, 2.4, -26)), Builders.WARM, 1.6, 9.0)
+	Builders.litter(self, k, Rect2(-34, -14, 30, 12), 0.0, 14)
+	Builders.litter(self, k, Rect2(5, -18, 30, 16), 0.0, 14)
+	k.commit(static_root)
+	interact("sec_term", "use", "Unlock the laboratory wing", k.world(Vector3(4.6, 1.3, 3.2)), {"hold": 2.0, "enabled": false, "data": {"sfx": "unlock"}})
+	interact("transmitter", "use", "Open the frequency", k.world(Vector3(-21.6, 1.3, -35.0)), {"hold": 3.0, "enabled": false, "data": {"noise": 60.0, "sfx": "squelch"}})
+
+
+func _gameplay() -> void:
+	mark("start", on_ground(-1.5, 78, 0.1), 0)
+	mark("start_2", on_ground(1.5, 79, 0.1), 0)
+	mark("start_3", on_ground(-2.5, 80.5, 0.1), 0)
+	mark("start_4", on_ground(2.5, 81, 0.1), 0)
+	mark("lobby_cp", Vector3(0, 0.25, 7), 0)
+	mark("lab_cp", Vector3(0, 0.25, -26), 0)
+	zone("perimeter", Vector3(0, 3, 27), Vector3(104, 10, 38))
+	zone("exit", Vector3(0, 2, -66), Vector3(12, 8, 12))
+	pickup({"keycard": 1}, Vector3(-27.6, 0.75, 6.0), "clipboard", "security keycard", {"id": "keycard_1", "rot": Vector3(-90, 0, 0), "scale": 0.6})
+	pickup({"keycard": 1}, Vector3(10.8, 0.95, 44.1), "clipboard", "security keycard", {"id": "keycard_2", "rot": Vector3(-90, 0, 0), "scale": 0.6})
+	for q: Array in [[Vector3(-13.6, 1.2, -8.0), 1], [Vector3(24.2, 0.75, -17.0), 2], [Vector3(-9.4, 0.3, -21.8), 3]]:
+		pickup({"evidence_drive": 1}, q[0], "circuit_board", "research archive", {"id": "drive_%d" % q[1]})
+	note("md_bus", on_ground(-24.0, 25.0, 0.1), 30.0)
+	note("md_assay", Vector3(-20.6, 1.14, -8.2), 10.0)
+	note("md_donors", Vector3(16.0, 0.78, -2.4), 70.0)
+	note("md_wren", Vector3(27.2, 1.0, -31.3), -10.0)
+	note("md_okafor", Vector3(-7.0, 0.24, -36.0), 40.0)
+	npc("wren", Vector3(28.0, 0.2, -32.6), 180.0)
+	for q: Array in [["shambler", 8, 28], ["shambler", -40, 30], ["shambler", -18, 24], ["runner", 30, 30], ["shambler", 2, 60], ["armored", 18, 36]]:
+		spawn("gate", q[0], on_ground(q[1], q[2], 0.1), {"patrol": 6.0})
+	for q: Array in [["shambler", 6, 9], ["shambler", -24, 8], ["shambler", 24, 4]]:
+		spawn("lobby", q[0], Vector3(q[1], 0.25, q[2]), {"patrol": 3.0})
+	for q: Array in [["shambler", -20, -4], ["stalker", -20, -25.6], ["shambler", 20, -10], ["shambler", 30, -10], ["shambler", 0, -22], ["runner", -14, -32]]:
+		spawn("labs", q[0], Vector3(q[1], 0.25, q[2]), {"patrol": 4.0})
+	for q: Array in [["shambler", 12, -10], ["shambler", 22, -10], ["runner", 30, -8], ["shambler", 8, -25], ["runner", -26, -4], ["shambler", 0, -8]]:
+		spawn("breach", q[0], Vector3(q[1], 0.25, q[2]), {"alert": true})
+	for q: Array in [["runner", 0, -4], ["armored", 14, -48], ["shambler", -20, -48], ["runner", 26, -50], ["shambler", 4, -74], ["howler", -14, -52]]:
+		spawn("run", q[0], on_ground(q[1], q[2], 0.2), {"alert": true})
+	for q: Array in [[-46, 0], [46, 0], [-40, 44], [40, -50], [30, 64]]:
+		director_points.append(on_ground(q[0], q[1], 0.1))

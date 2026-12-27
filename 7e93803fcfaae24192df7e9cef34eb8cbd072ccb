@@ -1,0 +1,6 @@
+{
+ "story":{"name":"Story","desc":"Plenty of supplies. The infected hit softly.","enemy_damage":0.55,"enemy_health":0.85,"loot":1.5,"director":0.6,"downed_time":60,"exposure":0.5,"hints":true},
+ "survivor":{"name":"Survivor","desc":"The intended experience.","enemy_damage":1.0,"enemy_health":1.0,"loot":1.0,"director":1.0,"downed_time":40,"exposure":1.0,"hints":true},
+ "hardened":{"name":"Hardened","desc":"Scarce ammunition and larger groups.","enemy_damage":1.35,"enemy_health":1.1,"loot":0.65,"director":1.4,"downed_time":28,"exposure":1.25,"hints":false},
+ "last_light":{"name":"Last Light","desc":"Every round counts. No hints.","enemy_damage":1.8,"enemy_health":1.2,"loot":0.45,"director":1.75,"downed_time":20,"exposure":1.6,"hints":false}
+}

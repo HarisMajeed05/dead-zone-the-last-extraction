@@ -1,0 +1,196 @@
+extends LevelBase
+## Chapter 7: Black Pine. A mountain loop around the ranger station. Landmark: the relay mast on the summit.
+
+const SUMMIT := 19.0
+
+
+func build() -> void:
+	title = "Black Pine Ranger Station"
+	ambience = "woods"
+	bounds = Rect2(-110, -110, 220, 220)
+	rough_amp = 1.1
+	hill_amp = 4.0
+	edge_rise = 14.0
+	make_env({"sky": "wasteland_clouds_puresky", "sky_energy": 0.9, "sun_energy": 2.4, "sun_color": Color(1.0, 0.83, 0.62), "sun_pitch": -21.0, "sun_yaw": -58.0, "sun_blur": 2.0,
+		"fog": 0.0042, "fog_color": Color(0.5, 0.52, 0.55), "sun_scatter": 0.3, "vol": 0.008, "wet": 0.45, "wind": 0.6, "saturation": 1.05, "contrast": 1.18, "dark": 0.15})
+	var trail := [Vector2(0, 110), Vector2(-4, 78), Vector2(8, 54), Vector2(14, 36)]
+	add_path(trail, 5.0)
+	add_path([Vector2(-6, 84), Vector2(-34, 70), Vector2(-46, 50), Vector2(-30, 34), Vector2(-2, 28)], 2.0, 3.0)
+	add_path([Vector2(26, 30), Vector2(50, 38), Vector2(66, 56), Vector2(62, 70)], 4.0)
+	add_path([Vector2(2, 24), Vector2(-28, 14), Vector2(-54, 2)], 3.6)
+	add_path([Vector2(24, 18), Vector2(42, 2), Vector2(60, -12)], 2.2, 3.0)
+	add_path([Vector2(12, 14), Vector2(2, -8), Vector2(-12, -26), Vector2(-4, -46), Vector2(0, -60)], 3.0)
+	add_path([Vector2(-60, -6), Vector2(-50, -30), Vector2(-28, -52), Vector2(-10, -64)], 2.0, 3.0)
+	add_flat(Rect2(-16, -84, 32, 24), SUMMIT, 46.0)
+	add_flat(Rect2(-2, 14, 32, 22), 4.0, 16.0)
+	add_flat(Rect2(-78, -14, 28, 28), 3.0, 18.0)
+	add_flat(Rect2(54, -22, 16, 14), 11.0, 26.0)
+	add_flat(Rect2(54, 66, 16, 12), 1.0, 14.0)
+	make_terrain(["brown_mud_leaves_01", "withered_grass", "brown_mud_02", "gravel_road"], Vector4(0.33, 0.4, 0.3, 0.3), Color(0.6, 0.56, 0.44))
+	road(trail, 5.0, "gravel")
+	road([Vector2(26, 30), Vector2(50, 38), Vector2(66, 56), Vector2(62, 70)], 4.0, "gravel")
+	_station()
+	_camp()
+	_lookout()
+	_summit()
+	_trail()
+	_gameplay()
+
+
+func _station() -> void:
+	var g := Vector3(13, 4.02, 20)
+	Builders.house(self, g, 0.0, {"id": "ranger", "w": 11.0, "d": 9.0, "wall": "plank_wall", "roof": "roof_slate", "windows": "window", "lit": true, "open": true})
+	var k := Kit.new(self, Vector3(26, 4.0, 18), -20.0, "StationYard")
+	for x: float in [-1.4, 1.4]:
+		k.box(Vector3(x, 1.4, 0), Vector3(0.2, 2.8, 0.2), "wood")
+	k.box(Vector3(0, 2.4, 0), Vector3(3.6, 1.2, 0.12), "planks")
+	k.text("BLACK PINE\nRANGER STATION", Vector3(0, 2.4, 0.08), 0.0, 0.44, Color(0.82, 0.78, 0.6), 0.0, Builders.SIGN_FONT)
+	k.commit(static_root)
+	for q: Array in [["wooden_picnic_table", 4, 30, 20], ["portable_generator", 21, 14, 90], ["propane_tank", 20.4, 16.4, 0], ["wooden_barrels_01", 5.4, 16, 0], ["tree_stump_01", 24, 28, 0], ["metal_trash_can", 7, 23.6, 0]]:
+		prop(q[0], on_ground(q[1], q[2]), q[3], {"cover": true})
+	Builders.wreck(self, "car_pickup", 23, 32, 74, {"paint": Color(0.1, 0.18, 0.12)})
+	Builders.campfire(self, 2.5, 26.5)
+	container("ranger's locker", "garage", Vector3(16.6, 4.4, 12.2), 0.0, "worn_metal_rack", {"up": 1.0})
+	container("medicine chest", "medical", Vector3(9.0, 4.4, 12.4), 0.0, "painted_wooden_cabinet", {"up": 0.7})
+	interact("bp_bench", "station", "Use the workbench", Vector3(20.4, 5.0, 13.0), {"data": {"station": "workbench"}})
+	prop("dining_table", Vector3(20.6, 4.0, 12.6), 0.0, {"scale": 0.7})
+
+
+func _camp() -> void:
+	# Logging camp: bunkhouse, tool shed, machine yard.
+	Builders.house(self, Vector3(-68, 3.02, -4), 90.0, {"id": "bunkhouse", "w": 12.0, "d": 8.0, "wall": "siding", "roof": "corrugated_roof"})
+	var k := Kit.new(self, Vector3(-58, 3.05, 9), 180.0, "LoggerShed")
+	k.room(Rect2(-4, -5, 8, 5), 0.0, 2.8, "corrugated", "planks", "planks_grey", {"s": [{"kind": "gap", "at": 4.0, "w": 2.6, "h": 2.4}], "e": [{"kind": "broken", "at": 2.5, "w": 1.4, "h": 1.0}]}, {"roof_mat": "corrugated_roof", "ceiling": "corrugated"})
+	k.indoor = true
+	k.box(Vector3(-2.0, 0.45, -4.3), Vector3(3.4, 0.9, 0.9), "planks")
+	Builders.p(self, k, "metal_tool_chest", Vector3(3.3, 0.02, -3.6), -90.0)
+	Builders.p(self, k, "wooden_axe_03", Vector3(-3.0, 0.92, -4.3), 30.0, {"solid": false})
+	lamp(k.world(Vector3(0, 2.2, -2.4)), Builders.WARM, 1.8, 7.0, {"shadow": true, "flicker": 0.2})
+	k.indoor = false
+	k.commit(static_root)
+	container("tool chest", "garage", k.world(Vector3(3.3, 0, -3.6)), 0.0, "", {"up": 0.6})
+	var y := Kit.new(self, Vector3(-60, 3.0, -8), 0.0, "LogPiles")
+	for q: Array in [[8, 0, 90], [8, -5, 90], [-1, -13, 0]]:
+		var yaw := deg_to_rad(q[2])
+		var ax := Vector3(cos(yaw), 0, -sin(yaw))
+		var sd := Vector3(sin(yaw), 0, cos(yaw))
+		for row in 3:
+			for n in 4 - row:
+				var c := Vector3(q[0], 0.42 + row * 0.7, q[1]) + sd * ((n - (3 - row) * 0.5) * 0.84)
+				y.pipe(c - ax * 2.2, c + ax * 2.2, 0.41, "wood", 12)
+		y.solid(Vector3(q[0], 1.0, q[1]), Vector3(4.4, 2.0, 3.3), Basis(Vector3.UP, yaw))
+		covers.append(y.world(Vector3(q[0], 0, q[1])))
+	y.commit(static_root)
+	for q: Array in [["wooden_crate_01", -62, 3, 20], ["Barrel_01", -55, 4, 0], ["old_tyre", -54, 11, 0], ["tree_stump_01", -48, -4, 0]]:
+		prop(q[0], on_ground(q[1], q[2]), q[3], {"cover": true})
+
+
+func _lookout() -> void:
+	var k := Kit.new(self, Vector3(62, 11.0, -15), 0.0, "FireLookout")
+	for sx: float in [-2.0, 2.0]:
+		for sz: float in [-2.0, 2.0]:
+			k.box(Vector3(sx, 3.0, sz), Vector3(0.26, 6.2, 0.26), "wood")
+	k.box(Vector3(0, 6.0, 0), Vector3(6.4, 0.2, 6.4), "planks")
+	# Dog-leg stair outside the legs.
+	k.stairs(Vector3(4.2, 0, 4.4), 1.4, 3.0, 4.6, "planks")
+	k.box(Vector3(5.0, 2.92, -1.3), Vector3(3.5, 0.16, 2.4), "planks")
+	k.stairs(Vector3(5.9, 3.0, -1.2), 1.4, 3.1, 4.6, "planks", 180.0)
+	k.box(Vector3(4.6, 6.0, 4.4), Vector3(4.2, 0.2, 2.2), "planks")
+	k.box(Vector3(2.4, 6.0, 4.0), Vector3(1.6, 0.2, 2.4), "planks")
+	k.wall(Vector2(-2.4, -2.4), Vector2(2.4, -2.4), 6.1, 2.5, "planks_grey", "planks", [{"kind": "broken", "at": 2.4, "w": 3.6, "h": 1.2, "y": 0.95}], 0.14)
+	k.wall(Vector2(-2.4, 2.4), Vector2(-2.4, -2.4), 6.1, 2.5, "planks_grey", "planks", [{"kind": "broken", "at": 2.4, "w": 3.6, "h": 1.2, "y": 0.95}], 0.14)
+	k.wall(Vector2(2.4, -2.4), Vector2(2.4, 2.4), 6.1, 2.5, "planks_grey", "planks", [{"kind": "broken", "at": 2.4, "w": 3.6, "h": 1.2, "y": 0.95}], 0.14)
+	k.wall(Vector2(2.4, 2.4), Vector2(-2.4, 2.4), 6.1, 2.5, "planks_grey", "planks", [{"kind": "gap", "at": 1.2, "w": 1.3, "h": 2.15}], 0.14)
+	k.gable(Rect2(-3.2, -3.2, 6.4, 6.4), 8.6, 1.4, "corrugated_roof", "planks_grey", 0.2)
+	k.commit(static_root)
+	Builders.p(self, k, "round_wooden_table_01", Vector3(-1.2, 6.1, -1.2), 0.0, {"scale": 0.7})
+	container("lookout trunk", "military", k.world(Vector3(1.6, 6.1, -1.7)), 0.0, "old_military_crate", {"up": 0.4})
+	landmark("Fire lookout", Vector3(62, 20, -15))
+
+
+func _summit() -> void:
+	var k := Kit.new(self, Vector3(0, SUMMIT, -72), 0.0, "Relay")
+	# Mast.
+	for i in 14:
+		var w0 := 1.5 - i * 0.09
+		var w1 := 1.5 - (i + 1) * 0.09
+		var y0 := i * 2.6
+		var y1 := (i + 1) * 2.6
+		var c := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
+		for j in 4:
+			var a: Vector2 = c[j]
+			var b: Vector2 = c[(j + 1) % 4]
+			k.pipe(Vector3(a.x * w0, y0, a.y * w0 - 4), Vector3(a.x * w1, y1, a.y * w1 - 4), 0.07, "trim_red" if i % 4 < 2 else "white_clean", 6)
+			k.pipe(Vector3(a.x * w0, y0, a.y * w0 - 4), Vector3(b.x * w1, y1, b.y * w1 - 4), 0.035, "steel", 5)
+	k.solid(Vector3(0, 2, -4), Vector3(3, 4, 3))
+	for i in 2:
+		k.pipe(Vector3(1.4, 24.0 + i * 5.0, -4), Vector3(1.9, 24.0 + i * 5.0, -3.6), 1.1 - i * 0.3, "white_clean", 20)
+	# Equipment hut.
+	k.room(Rect2(-12, -6, 7, 6), 0.05, 2.8, "block", "concrete", "concrete_floor", {"s": [{"kind": "door", "at": 3.5, "w": 1.2, "h": 2.2, "id": "relay_hut", "mat": "door_metal", "open": true}], "e": [{"kind": "window", "at": 3.0, "w": 1.6, "h": 1.0, "y": 1.1}]}, {"eave": 0.4})
+	k.indoor = true
+	for i in 3:
+		k.box(Vector3(-10.6 + i * 1.3, 1.05, -5.4), Vector3(1.0, 2.0, 0.7), "trim_dark")
+		for j in 5:
+			glow_box(k.world(Vector3(-10.9 + i * 1.3 + (j % 3) * 0.2, 0.9 + j * 0.24, -5.02)), Vector3(0.05, 0.05, 0.03), Color(0.3, 1.0, 0.5) if j % 2 else Color(1.0, 0.5, 0.2), 4.0, "relay", false)
+	Builders.p(self, k, "vintage_radio_transceiver", Vector3(-6.0, 0.98, -4.6), -80.0, {"solid": false})
+	k.box(Vector3(-6.0, 0.5, -4.4), Vector3(1.2, 0.92, 2.0), "planks")
+	lamp(k.world(Vector3(-8.5, 2.3, -3.0)), Builders.FLUOR, 1.8, 7.0, {"group": "relay", "on": false, "shadow": true})
+	k.indoor = false
+	k.commit(static_root)
+	glow_box(Vector3(0, SUMMIT + 36.9, -76), Vector3(0.5, 0.5, 0.5), Color(1, 0.12, 0.08), 14.0)
+	landmark("Black Pine relay", Vector3(0, SUMMIT + 34, -76))
+	interact("relay", "use", "Fit the relay boards", k.world(Vector3(-9.3, 1.3, -4.9)), {"hold": 4.0, "enabled": false, "data": {"needs": {}, "power": "relay", "noise": 20.0, "sfx": "repair"}})
+	interact("reel", "use", "Play June's reel", k.world(Vector3(-6.2, 1.25, -4.4)), {"hold": 1.5, "enabled": false, "model": "cassette_player", "data": {"sfx": "squelch"}})
+	for q: Array in [["rock_face_01", -20, -76, 30], ["rock_moss_set_01", 12, -64, 0], ["concrete_road_barrier", 6, -66, 10], ["wooden_military_crate", -4, -64, 40], ["Barrel_01", 8, -74, 0], ["concrete_road_barrier", -8, -62, -12], ["portable_generator", -4.0, -74, 0]]:
+		prop(q[0], on_ground(q[1], q[2]), q[3], {"cover": true, "part": "rock03" if q[0].begins_with("rock_moss") else ""})
+	container("maintenance box", "military", on_ground(3.4, -70), 20.0, "old_military_crate", {"up": 0.4})
+
+
+func _trail() -> void:
+	forest(bounds, 4.7, ["fir_a", "fir_b", "fir_c", "fir_a", "bare_b"], {"clear": 2.4, "density": 0.78})
+	forest(bounds, 6.0, ["fir_small"], {"clear": 1.8, "density": 0.45})
+	undergrowth(Rect2(-100, -100, 200, 200), 1.3, {"clear": 0.4})
+	for i in 24:
+		var p := Vector2(rng.randf_range(-88, 88), rng.randf_range(-88, 88))
+		if path_dist(p.x, p.y) > 3.0 and flat_dist(p.x, p.y) > 3.0:
+			prop("rock_moss_set_01", on_ground(p.x, p.y, -0.3), i * 47.0, {"part": "rock0%d" % (i % 6 + 1), "scale": rng.randf_range(0.8, 2.0), "cover": true})
+	for q: Array in [[-3, 66, 20], [-40, 60, 80], [44, 34, 40], [-6, -36, 70], [36, 8, 10]]:
+		prop("dead_tree_trunk_02", on_ground(q[0], q[1], 0.15), q[2], {"scale": 1.3, "solid": path_dist(q[0], q[1]) > 0.8})
+	# The service truck that missed the bend.
+	Builders.wreck(self, "car_pickup", 62, 73, 160, {"paint": Color(0.5, 0.42, 0.1)})
+	Builders.barricade(self, -2, 92, 6, 2)
+	Builders.wreck(self, "car_sedan", 5, 96, 30, {"loot": true})
+	prop("wooden_crate_02", on_ground(58.6, 71), 40.0, {"cover": true})
+
+
+func _gameplay() -> void:
+	mark("start", on_ground(-1.5, 88, 0.1), 0)
+	mark("start_2", on_ground(-3.5, 87, 0.1), 0)
+	mark("start_3", on_ground(-4.5, 89.5, 0.1), 0)
+	mark("start_4", on_ground(-6.5, 88.6, 0.1), 0)
+	mark("station_cp", Vector3(13, 4.2, 25), 0)
+	mark("relay_cp", Vector3(-3, SUMMIT + 0.2, -67), 0)
+	zone("station_z", Vector3(14, 6, 25), Vector3(34, 10, 22))
+	zone("lookout", Vector3(62, 18.4, -15), Vector3(6.4, 3.4, 6.4))
+	zone("exit", Vector3(-2, height(-2, 86) + 2, 86), Vector3(16, 10, 14))
+	pickup({"relay_component": 1}, on_ground(60.6, 69.4, 0.15), "circuit_board", "relay board", {"id": "relay_a"})
+	pickup({"relay_component": 1}, Vector3(-56.4, 4.05, 12.98), "circuit_board", "relay board", {"id": "relay_b"})
+	pickup({"relay_component": 1}, Vector3(60.8, 17.75, -16.2), "circuit_board", "relay board", {"id": "relay_c"})
+	pickup({}, Vector3(9.4, 5.2, 13.4), "bolt_action_rifle_7_62", "hunting rifle", {"id": "bp_rifle", "weapon": "rifle"})
+	pickup({"ammo_rifle": 10}, Vector3(10.4, 4.45, 13.0), "ammo_box", "rifle rounds", {"id": "bp_rounds"})
+	note("bp_log", Vector3(-6.2, SUMMIT + 1.02, -75.8), 20.0)
+	note("bp_cabin", Vector3(-71.6, 3.55, -6.2), 0.0, "can_rusted")
+	npc("june", Vector3(13.8, 4.42, 21.2), 180.0)
+	for q: Array in [["shambler", 2, 64], ["shambler", 12, 46], ["shambler", -42, 56], ["runner", -24, 36]]:
+		spawn("trail", q[0], on_ground(q[1], q[2], 0.1), {"patrol": 6.0})
+	for q: Array in [["shambler", 52, 44], ["shambler", 66, 64], ["shambler", -50, 6], ["shambler", -62, -8], ["runner", -56, -12], ["stalker", 48, -4], ["shambler", 58, -8], ["shambler", -22, 12], ["howler", -46, -26]]:
+		spawn("woods", q[0], on_ground(q[1], q[2], 0.1), {"patrol": 6.0})
+	for q: Array in [["shambler", -10, -40], ["armored", 6, -58], ["shambler", -20, -58]]:
+		spawn("summit", q[0], on_ground(q[1], q[2], 0.1), {"patrol": 5.0})
+	var sets := [[["shambler", -8, -34], ["shambler", 8, -40], ["shambler", -34, -56], ["runner", 22, -52]], [["runner", -14, -32], ["shambler", 26, -60], ["shambler", -30, -64], ["howler", 0, -30], ["shambler", 14, -42]],
+		[["armored", -6, -30], ["runner", 24, -46], ["runner", -36, -52], ["stalker", 16, -38], ["shambler", 2, -34], ["shambler", -26, -44]]]
+	for i in 3:
+		for q: Array in sets[i]:
+			spawn("relay_%d" % (i + 1), q[0], on_ground(q[1], q[2], 0.1), {"alert": true})
+	for q: Array in [[-60, 60], [70, 30], [-70, -40], [40, -50], [30, 80], [-20, -20]]:
+		director_points.append(on_ground(q[0], q[1], 0.1))
