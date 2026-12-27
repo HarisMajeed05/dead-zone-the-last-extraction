@@ -1,0 +1,83 @@
+class_name G
+## Shared references for the running session. Set by Main, cleared between zones.
+
+static var main: Node
+static var world: Node3D
+static var level: LevelBase
+static var local: Player
+static var players: Dictionary = {}
+static var enemies: Dictionary = {}
+static var npcs: Dictionary = {}
+static var combat: Node
+static var inv: Node
+static var mission: Node
+static var talk: Node
+static var ai: Node
+static var interact: Node
+static var sync: Node
+static var fx: Node3D
+static var ui: Node
+## Session time in game seconds. Unlike the wall clock it stops with the game.
+static var clock := 0.0
+## Repeated defeats at one place. On Story and Survivor each one makes that fight a little lighter, up to four times.
+static var mercy := 0
+static var mercy_at := Vector2i(-1, -1)
+
+
+static func eased() -> int:
+	return mini(mercy, 4) if Net.lobby["difficulty"] in ["story", "survivor"] else 0
+
+
+static func enemy_damage() -> float:
+	return float(diff("enemy_damage")) * (1.0 - 0.12 * eased())
+
+
+static func fell(chapter: int, step: int) -> void:
+	mercy = mercy + 1 if mercy_at.x == chapter and absi(mercy_at.y - step) <= 1 else 1
+	mercy_at = Vector2i(chapter, step)
+
+
+static func advanced(chapter: int, step: int) -> void:
+	if mercy_at.x != chapter or step > mercy_at.y + 1:
+		mercy = 0
+
+
+static func server() -> bool:
+	return Net.is_server()
+
+
+static func diff(key: String) -> Variant:
+	return Data.difficulty[Net.lobby["difficulty"]][key]
+
+
+static func living() -> Array[Player]:
+	var out: Array[Player] = []
+	for p: Player in players.values():
+		if p.alive():
+			out.append(p)
+	return out
+
+
+static func nearest_player(pos: Vector3) -> Player:
+	var best: Player = null
+	var d := INF
+	for p: Player in players.values():
+		if not p.dead:
+			var q := p.global_position.distance_squared_to(pos)
+			if q < d:
+				d = q
+				best = p
+	return best
+
+
+static func ray(from: Vector3, to: Vector3, mask := 65) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, to, mask)
+	return world.get_world_3d().direct_space_state.intersect_ray(q)
+
+
+static func clear_refs() -> void:
+	players.clear()
+	enemies.clear()
+	npcs.clear()
+	local = null
+	level = null
