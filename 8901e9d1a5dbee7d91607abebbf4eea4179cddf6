@@ -1,0 +1,33 @@
+# Technical decisions
+
+## TD-01 Engine: Godot 4.7.2 instead of Unreal Engine 5
+The GDD recommends Unreal 5. It could not be used for this build: UE5 was not installed, and both the
+launcher and the GitHub source need the owner to sign in to an Epic account. Godot 4.7.2 is a native
+engine with Vulkan rendering, SDFGI, volumetric fog, SSR, FSR2 upscaling, ENet networking, and Windows
+and Android export. Module names, stable IDs, data tables and network rules follow the GDD so a later
+Unreal port can reuse the design and content.
+
+| GDD (Unreal) | This build (Godot) |
+|---|---|
+| Lumen | SDFGI + SSIL + SSAO |
+| Virtual shadow maps | Cascaded directional shadows + omni/spot atlas |
+| DLSS / TSR | FSR2 and TAA |
+| Behavior Trees / StateTree | GDScript state machines (deterministic, server only) |
+| Listen server + EOS | ENet listen server, direct IP / LAN invite code |
+| Data Assets / Tables | JSON tables in `Content/Data` |
+| MetaHuman | MPFB2 / MakeHuman characters |
+| Mobile Forward | Godot Mobile renderer profile |
+
+## TD-02 Networking
+Listen server. The host owns damage, inventory, missions, NPC memory and rewards. Clients predict only
+their own movement and cosmetic effects.
+
+## TD-03 Playable cast
+Mara, Eli, Jonah and Nadia are selectable avatars with small role perks. Unselected ones appear as NPCs
+and companions.
+
+## TD-04 AI dialogue
+Optional, off by default, non-critical only. All canon lines are authored.
+
+## TD-05 Asset policy
+CC0 preferred, CC-BY allowed with credit. Every source is listed in `ASSET_REGISTER.md`.
