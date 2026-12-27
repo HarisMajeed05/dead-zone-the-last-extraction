@@ -1,0 +1,3 @@
+extends Node
+func play_at(_n: String, _p: Vector3, _v := 0.0) -> void:
+	pass

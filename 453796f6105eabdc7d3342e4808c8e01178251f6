@@ -1,0 +1,615 @@
+extends Node
+## Autoload "Net": listen-server sessions, lobby registry, invite codes, LAN discovery,
+## reconnect tokens, chat, votes and moderation. Solo play uses the offline peer and the same code path.
+
+signal lobby_changed
+signal session_failed(reason: String)
+signal session_closed(reason: String)
+signal player_joined(peer: int)
+signal player_left(peer: int)
+signal chat_received(from: String, text: String, peer: int)
+signal lan_found(info: Dictionary)
+signal vote_changed(vote: Dictionary)
+signal vote_finished(id: String, choice: String)
+
+const MAX_PLAYERS := 4
+const PROTOCOL := 4
+const DISCOVERY_PORT := 24689
+const RECONNECT_WINDOW := 120.0
+const ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+const CHARS := ["mara", "eli", "jonah", "nadia"]
+
+enum Mode { NONE, SOLO, HOST, CLIENT }
+
+var mode := Mode.NONE
+## peer id -> {name, char, ready, token, ping, input}
+var players: Dictionary = {}
+var lobby := {"difficulty": "survivor", "private": false, "crossplay": true, "in_game": false, "code": "", "tiebreak": "host"}
+var muted: Dictionary = {}
+var blocked_tokens: Dictionary = {}
+var my_token := ""
+var kicked := false
+var last_address := ""
+var bytes_sent := 0
+var bytes_recv := 0
+
+## token -> {expires, profile}; lets a dropped guest reclaim their slot without duplicating rewards.
+var _reconnect: Dictionary = {}
+var _rate: Dictionary = {}
+var _vote: Dictionary = {}
+var _vote_seq := 0
+var _discovery: PacketPeerUDP
+var _announce: PacketPeerUDP
+var _announce_t := 0.0
+var _ping_t := 0.0
+var _upnp_thread: Thread
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var crypto := Crypto.new()
+	my_token = _load_token(crypto)
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_connected)
+	multiplayer.connection_failed.connect(_on_failed)
+	multiplayer.server_disconnected.connect(_on_server_lost)
+
+
+func _load_token(crypto: Crypto) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--token="):
+			return a.trim_prefix("--token=")
+	var p := "user://profile_token"
+	if FileAccess.file_exists(p):
+		var t := FileAccess.get_file_as_string(p).strip_edges()
+		if t.length() == 32:
+			return t
+	var fresh := crypto.generate_random_bytes(16).hex_encode()
+	var f := FileAccess.open(p, FileAccess.WRITE)
+	if f:
+		f.store_string(fresh)
+	return fresh
+
+
+func is_server() -> bool:
+	return mode != Mode.CLIENT
+
+
+func active() -> bool:
+	return mode != Mode.NONE
+
+
+func my_id() -> int:
+	return multiplayer.get_unique_id() if mode in [Mode.HOST, Mode.CLIENT] else 1
+
+
+func sender() -> int:
+	var id := multiplayer.get_remote_sender_id()
+	return my_id() if id == 0 else id
+
+
+# --- Session lifecycle -------------------------------------------------------------------------
+
+func start_solo(character: String, difficulty: String) -> void:
+	close("")
+	mode = Mode.SOLO
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	lobby["difficulty"] = difficulty
+	players = {1: _profile(clean_name(Settings.getv("network", "name")), character, my_token)}
+	players[1]["ready"] = true
+	lobby_changed.emit()
+
+
+func host(character: String, difficulty: String, port := 0) -> Error:
+	close("")
+	if port == 0:
+		port = Settings.getv("network", "port")
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(port, MAX_PLAYERS - 1, 3)
+	if err != OK:
+		session_failed.emit("Port %d is already in use. Change it in Settings, Network." % port)
+		return err
+	peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
+	multiplayer.multiplayer_peer = peer
+	mode = Mode.HOST
+	lobby["difficulty"] = difficulty
+	lobby["code"] = make_code(local_ip(), port)
+	players = {1: _profile(clean_name(Settings.getv("network", "name")), character, my_token)}
+	players[1]["ready"] = true
+	_announce = PacketPeerUDP.new()
+	_announce.set_broadcast_enabled(true)
+	_announce.set_dest_address("255.255.255.255", DISCOVERY_PORT)
+	lobby_changed.emit()
+	return OK
+
+
+## Accepts an invite code, a host name, or an address with an optional port.
+func join(address: String, character: String) -> Error:
+	close("")
+	address = address.strip_edges()
+	var ip := address
+	var port: int = Settings.getv("network", "port")
+	var decoded := read_code(address)
+	if not decoded.is_empty():
+		ip = decoded["ip"]
+		port = decoded["port"]
+	elif address.count(":") == 1:
+		ip = address.get_slice(":", 0)
+		port = address.get_slice(":", 1).to_int()
+	if ip.is_empty() or port < 1 or port > 65535:
+		session_failed.emit("That is not a valid invite code or address.")
+		return ERR_INVALID_PARAMETER
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client(ip, port, 3)
+	if err != OK:
+		session_failed.emit("Could not open a connection to %s." % address)
+		return err
+	peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
+	multiplayer.multiplayer_peer = peer
+	mode = Mode.CLIENT
+	last_address = address
+	Settings.setv("network", "last_host", address, false)
+	Settings.save_file()
+	set_meta("char", character)
+	return OK
+
+
+func close(reason: String) -> void:
+	var was := mode
+	mode = Mode.NONE
+	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	players.clear()
+	_vote = {}
+	_reconnect.clear()
+	_rate.clear()
+	kicked = false
+	lobby["in_game"] = false
+	lobby["code"] = ""
+	_announce = null
+	if was != Mode.NONE:
+		session_closed.emit(reason)
+
+
+func _profile(n: String, character: String, token: String) -> Dictionary:
+	return {"name": n, "char": character, "ready": false, "token": token, "ping": 0,
+		"touch": Settings.touch_enabled()}
+
+
+func _on_peer_connected(_id: int) -> void:
+	pass
+
+
+func _on_connected() -> void:
+	_register.rpc_id(1, PROTOCOL, Settings.getv("network", "name"), get_meta("char", "mara"), my_token, Settings.touch_enabled())
+
+
+func _on_failed() -> void:
+	mode = Mode.NONE
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	session_failed.emit("No answer from the host. Check the code, and that both of you are on the same network or the port is open.")
+
+
+func _on_server_lost() -> void:
+	close("You were removed by the host." if kicked else "The host left. Your profile unlocks are saved. The campaign stays with the host.")
+
+
+func _on_peer_disconnected(id: int) -> void:
+	if not is_server() or not players.has(id):
+		return
+	var p: Dictionary = players[id]
+	if lobby["in_game"] and not blocked_tokens.has(p["token"]):
+		_reconnect[p["token"]] = {"expires": Time.get_ticks_msec() / 1000.0 + RECONNECT_WINDOW, "profile": p}
+	player_left.emit(id)
+	players.erase(id)
+	_sync_lobby()
+	_check_vote()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _register(protocol: int, n: String, character: String, token: String, touch: bool) -> void:
+	if not is_server():
+		return
+	var id := sender()
+	if players.has(id):
+		return
+	if protocol != PROTOCOL:
+		return _refuse(id, "Your game version does not match the host.")
+	if token.length() != 32 or blocked_tokens.has(token):
+		return _refuse(id, "The host is not accepting this connection.")
+	if touch and not lobby["crossplay"]:
+		return _refuse(id, "Cross-play is off in this lobby.")
+	for other: int in players:
+		if players[other]["token"] == token:
+			return _refuse(id, "This profile is already in the session.")
+	if players.size() >= MAX_PLAYERS:
+		return _refuse(id, "The party is full.")
+	var returning := _reconnect.has(token)
+	if lobby["in_game"] and not returning and not _can_join_now():
+		return _refuse(id, "The group is between checkpoints. Try again when they reach one.")
+	var p := _profile(clean_name(n), character if character in CHARS else "mara", token)
+	p["touch"] = touch
+	if returning:
+		p["char"] = _reconnect[token]["profile"]["char"]
+		_reconnect.erase(token)
+	p["char"] = _free_character(p["char"])
+	players[id] = p
+	_sync_lobby()
+	player_joined.emit(id)
+
+
+func _can_join_now() -> bool:
+	var g := get_node_or_null("/root/Main")
+	return g != null and g.call("accepts_late_join")
+
+
+func _refuse(id: int, why: String) -> void:
+	_refused.rpc_id(id, why)
+	get_tree().create_timer(0.6).timeout.connect(func() -> void:
+		if multiplayer.get_peers().has(id):
+			multiplayer.multiplayer_peer.disconnect_peer(id))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _refused(why: String) -> void:
+	close("")
+	session_failed.emit(why)
+
+
+func _free_character(want: String) -> String:
+	var used: Array = players.values().map(func(p: Dictionary) -> String: return p["char"])
+	if not used.has(want):
+		return want
+	for c: String in CHARS:
+		if not used.has(c):
+			return c
+	return want
+
+
+func _sync_lobby() -> void:
+	if mode == Mode.HOST:
+		var public := {}
+		for id: int in players:
+			public[id] = players[id].duplicate()
+			public[id].erase("token")
+		_lobby_state.rpc(public, lobby)
+	lobby_changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _lobby_state(p: Dictionary, l: Dictionary) -> void:
+	players = p
+	lobby = l
+	lobby_changed.emit()
+
+
+func set_lobby(key: String, value: Variant) -> void:
+	if is_server():
+		lobby[key] = value
+		_sync_lobby()
+
+
+func pick_character(c: String) -> void:
+	_pick.rpc_id(1, c)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _pick(c: String) -> void:
+	var id := sender()
+	if not is_server() or not players.has(id) or lobby["in_game"] or not c in CHARS:
+		return
+	for other: int in players:
+		if other != id and players[other]["char"] == c:
+			return
+	players[id]["char"] = c
+	_sync_lobby()
+
+
+func set_ready(v: bool) -> void:
+	_ready_up.rpc_id(1, v)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _ready_up(v: bool) -> void:
+	if is_server() and players.has(sender()):
+		players[sender()]["ready"] = v
+		_sync_lobby()
+
+
+func everyone_ready() -> bool:
+	return players.values().all(func(p: Dictionary) -> bool: return p["ready"])
+
+
+func kick(id: int, block := false) -> void:
+	if is_server() and id != 1 and players.has(id):
+		if block:
+			blocked_tokens[players[id]["token"]] = true
+		_reconnect.erase(players[id]["token"])
+		_kicked.rpc_id(id)
+		get_tree().create_timer(0.3).timeout.connect(func() -> void:
+			if multiplayer.get_peers().has(id):
+				multiplayer.multiplayer_peer.disconnect_peer(id))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _kicked() -> void:
+	kicked = true
+
+
+# --- Chat and rate limits ----------------------------------------------------------------------
+
+## Token bucket shared by every client request type. Returns false when a client is flooding.
+func allow(peer: int, kind: String, per_second: float, burst: float) -> bool:
+	var key := "%d/%s" % [peer, kind]
+	var now := Time.get_ticks_msec() / 1000.0
+	var b: Array = _rate.get(key, [burst, now])
+	b[0] = minf(burst, b[0] + (now - b[1]) * per_second)
+	b[1] = now
+	_rate[key] = b
+	if b[0] < 1.0:
+		return false
+	b[0] -= 1.0
+	return true
+
+
+static func clean_name(n: String) -> String:
+	var s := clean_text(n, 18)
+	return "Survivor" if s.is_empty() else s
+
+
+static func clean_text(t: String, limit: int) -> String:
+	var out := ""
+	for ch in t.left(limit * 2):
+		var c := ch.unicode_at(0)
+		if c >= 32 and c != 127 and not (c >= 0x200B and c <= 0x202E) and not c in [0x5B, 0x5D]:
+			out += ch
+	return out.strip_edges().left(limit)
+
+
+func say(text: String) -> void:
+	var t := clean_text(text, 160)
+	if not t.is_empty():
+		_say.rpc_id(1, t)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _say(text: String) -> void:
+	var id := sender()
+	if is_server() and players.has(id) and allow(id, "chat", 0.8, 4.0):
+		_said.rpc(id, clean_text(text, 160))
+
+
+@rpc("authority", "call_local", "reliable")
+func _said(id: int, text: String) -> void:
+	if players.has(id) and not muted.has(id):
+		chat_received.emit(players[id]["name"], text, id)
+
+
+func set_muted(id: int, v: bool) -> void:
+	if v:
+		muted[id] = true
+	else:
+		muted.erase(id)
+
+
+## Reports stay on this device. There is no moderation backend yet, and the UI says so.
+func report(id: int, why: String) -> void:
+	var f := FileAccess.open("user://reports.log", FileAccess.READ_WRITE if FileAccess.file_exists("user://reports.log") else FileAccess.WRITE)
+	if f and players.has(id):
+		f.seek_end()
+		f.store_line("%s | %s | %s" % [Time.get_datetime_string_from_system(), players[id]["name"], clean_text(why, 200)])
+	set_muted(id, true)
+
+
+# --- Group votes -------------------------------------------------------------------------------
+
+## The host proposes, everyone votes, ties go to the host's own vote. options: [{id, text}]
+func start_vote(id: String, title: String, options: Array, seconds := 45.0) -> void:
+	if not is_server():
+		return
+	_vote_seq += 1
+	_vote = {"seq": _vote_seq, "id": id, "title": title, "options": options, "votes": {}, "ends": seconds}
+	_vote_state.rpc(_vote)
+
+
+func cast_vote(choice: String) -> void:
+	if not _vote.is_empty():
+		_cast.rpc_id(1, _vote["seq"], choice)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _cast(seq: int, choice: String) -> void:
+	var id := sender()
+	if not is_server() or _vote.is_empty() or _vote["seq"] != seq or not players.has(id):
+		return
+	if not _vote["options"].any(func(o: Dictionary) -> bool: return o["id"] == choice):
+		return
+	_vote["votes"][id] = choice
+	_vote_state.rpc(_vote)
+	_check_vote()
+
+
+@rpc("authority", "call_local", "reliable")
+func _vote_state(v: Dictionary) -> void:
+	_vote = v
+	vote_changed.emit(v)
+
+
+func _check_vote() -> void:
+	if not is_server() or _vote.is_empty():
+		return
+	for id: int in players:
+		if not _vote["votes"].has(id):
+			return
+	_close_vote()
+
+
+func _close_vote() -> void:
+	var count := {}
+	for id: int in _vote["votes"]:
+		if players.has(id):
+			var c: String = _vote["votes"][id]
+			count[c] = count.get(c, 0) + 1
+	var best := 0
+	for c: String in count:
+		best = maxi(best, count[c])
+	var tied: Array = count.keys().filter(func(c: String) -> bool: return count[c] == best)
+	var result: String = _vote["options"][0]["id"]
+	var host_choice: String = _vote["votes"].get(1, "")
+	if tied.size() == 1:
+		result = tied[0]
+	elif tied.has(host_choice):
+		result = host_choice
+	elif not tied.is_empty():
+		result = tied[0]
+	var id: String = _vote["id"]
+	_vote = {}
+	_vote_done.rpc(id, result)
+
+
+@rpc("authority", "call_local", "reliable")
+func _vote_done(id: String, choice: String) -> void:
+	_vote = {}
+	vote_finished.emit(id, choice)
+
+
+func current_vote() -> Dictionary:
+	return _vote
+
+
+# --- Invite codes and LAN discovery ------------------------------------------------------------
+
+static func make_code(ip: String, port: int) -> String:
+	var parts := ip.split(".")
+	if parts.size() != 4:
+		return ""
+	var v := 0
+	for p in parts:
+		v = v << 8 | p.to_int()
+	v = v << 16 | port
+	var check := (v ^ (v >> 7) ^ (v >> 19) ^ (v >> 31)) & 3
+	v = v << 2 | check
+	var s := ""
+	for i in 10:
+		s = ALPHABET[v & 31] + s
+		v >>= 5
+	return s.left(5) + "-" + s.right(5)
+
+
+static func read_code(code: String) -> Dictionary:
+	var c := code.to_upper().replace("-", "").replace(" ", "")
+	if c.length() != 10:
+		return {}
+	var v := 0
+	for ch in c:
+		var i := ALPHABET.find(ch)
+		if i < 0:
+			return {}
+		v = v << 5 | i
+	var check := v & 3
+	v >>= 2
+	if (v ^ (v >> 7) ^ (v >> 19) ^ (v >> 31)) & 3 != check:
+		return {}
+	var port := v & 0xFFFF
+	v >>= 16
+	return {"ip": "%d.%d.%d.%d" % [v >> 24 & 255, v >> 16 & 255, v >> 8 & 255, v & 255], "port": port}
+
+
+static func local_ip() -> String:
+	var best := "127.0.0.1"
+	for a in IP.get_local_addresses():
+		if a.count(".") != 3 or a.begins_with("127.") or a.begins_with("169.254."):
+			continue
+		if a.begins_with("192.168."):
+			return a
+		if best == "127.0.0.1" or a.begins_with("10."):
+			best = a
+	return best
+
+
+func open_to_internet() -> void:
+	if mode != Mode.HOST or (_upnp_thread and _upnp_thread.is_alive()):
+		return
+	if _upnp_thread:
+		_upnp_thread.wait_to_finish()
+	var port: int = Settings.getv("network", "port")
+	_upnp_thread = Thread.new()
+	_upnp_thread.start(func() -> void:
+		var u := UPNP.new()
+		var ip := ""
+		if u.discover() == UPNP.UPNP_RESULT_SUCCESS and u.get_gateway() and u.get_gateway().is_valid_gateway():
+			if u.add_port_mapping(port, port, "Dead Zone", "UDP", 7200) == UPNP.UPNP_RESULT_SUCCESS:
+				ip = u.query_external_address()
+		_upnp_done.call_deferred(ip, port))
+
+
+func _upnp_done(ip: String, port: int) -> void:
+	if ip.count(".") == 3 and mode == Mode.HOST:
+		lobby["code"] = make_code(ip, port)
+		_sync_lobby()
+	else:
+		session_failed.emit("Your router did not open the port. Friends on your network can still join.")
+
+
+func browse_lan(on: bool) -> void:
+	_discovery = null
+	if on:
+		_discovery = PacketPeerUDP.new()
+		if _discovery.bind(DISCOVERY_PORT) != OK:
+			_discovery = null
+
+
+func _process(delta: float) -> void:
+	if _discovery:
+		while _discovery.get_available_packet_count() > 0:
+			var info: Variant = JSON.parse_string(_discovery.get_packet().get_string_from_utf8())
+			if info is Dictionary and info.get("game") == "deadzone" and int(info.get("protocol", 0)) == PROTOCOL:
+				info["ip"] = _discovery.get_packet_ip()
+				info["name"] = clean_name(str(info.get("name", "")))
+				lan_found.emit(info)
+	if mode == Mode.HOST:
+		_announce_t -= delta
+		if _announce and _announce_t <= 0.0 and not lobby["private"]:
+			_announce_t = 2.0
+			_announce.put_packet(JSON.stringify({"game": "deadzone", "protocol": PROTOCOL, "name": players[1]["name"],
+				"players": players.size(), "port": Settings.getv("network", "port"), "in_game": lobby["in_game"]}).to_utf8_buffer())
+		_ping_t -= delta
+		if _ping_t <= 0.0:
+			_ping_t = 2.0
+			_update_pings()
+	if is_server() and not _vote.is_empty() and _vote["ends"] > 0.0:
+		_vote["ends"] -= delta
+		if _vote["ends"] <= 0.0:
+			_close_vote()
+	var now := Time.get_ticks_msec() / 1000.0
+	for t: String in _reconnect.keys():
+		if _reconnect[t]["expires"] < now:
+			_reconnect.erase(t)
+
+
+func _update_pings() -> void:
+	var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if peer == null:
+		return
+	var pings := {}
+	for id in multiplayer.get_peers():
+		if players.has(id):
+			players[id]["ping"] = int(peer.get_peer(id).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
+			pings[id] = players[id]["ping"]
+	bytes_sent = int(peer.host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA))
+	bytes_recv = int(peer.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA))
+	_pings.rpc(pings)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _pings(p: Dictionary) -> void:
+	for id: int in p:
+		if players.has(id):
+			players[id]["ping"] = p[id]
+
+
+func _exit_tree() -> void:
+	if _upnp_thread:
+		_upnp_thread.wait_to_finish()

@@ -1,0 +1,32 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled, depth_prepass_alpha;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform float cutoff = 0.42;
+uniform float sway = 0.12;
+uniform float transmit = 0.35;
+global uniform float dz_wind;
+global uniform sampler2D dz_noise : filter_linear_mipmap, repeat_enable;
+varying float shade;
+
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 o = MODEL_MATRIX[3].xyz;
+	float g = texture(dz_noise, o.xz * 0.01 + TIME * 0.03 * dz_wind).r;
+	float s = COLOR.r * sway * dz_wind * (0.5 + g);
+	vec3 off = vec3(sin(TIME * 1.3 + o.x + w.y * 0.35), sin(TIME * 2.1 + w.x * 1.7) * 0.3, cos(TIME * 1.1 + o.z + w.y * 0.3)) * s;
+	off.x += clamp(w.y - o.y, 0.0, 20.0) * 0.006 * dz_wind * (g + sin(TIME * 0.7 + o.x));
+	VERTEX += (inverse(MODEL_MATRIX) * vec4(off, 0.0)).xyz;
+	shade = fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+void fragment() {
+	vec4 t = texture(albedo_tex, UV);
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = cutoff;
+	ALBEDO = t.rgb * tint * (0.72 + 0.5 * shade);
+	if (!FRONT_FACING) { NORMAL = -NORMAL; }
+	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.45));
+	ROUGHNESS = 0.9;
+	BACKLIGHT = t.rgb * transmit;
+}
