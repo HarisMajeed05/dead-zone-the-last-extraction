@@ -1,9 +1,0 @@
-* text=auto eol=lf
-*.glb binary
-*.jpg binary
-*.png binary
-*.hdr binary
-*.ogg binary
-*.wav binary
-*.ttf binary
-*.res binary

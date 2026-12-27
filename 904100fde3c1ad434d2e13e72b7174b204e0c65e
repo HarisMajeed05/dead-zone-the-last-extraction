@@ -1,0 +1,26 @@
+# Performance baselines
+
+Measured 27 December 2026 with `Tests/bench.gd` on an RTX 5070, Ryzen 7 7700X, 31 GB RAM, Windows 11, High preset,
+in live play with enemies spawned and the camera turning. The GPU was otherwise idle (2 to 4% use before each run).
+
+| Chapter | 1080p average | 1080p 1% low | 1440p-size average | 1440p-size 1% low | Video memory |
+|---|---|---|---|---|---|
+| 1 Prologue | 185 fps | 115 fps | 166 fps | 106 fps | 1.7 GB |
+| 2 Greywood | 237 fps | 111 fps | 233 fps | 110 fps | 2.1 GB |
+| 3 Shelter | 292 fps | 142 fps | 268 fps | 146 fps | 2.6 GB |
+| 4 Mill | 215 fps | 125 fps | 203 fps | 121 fps | 2.7 GB |
+| 6 Hospital | 253 fps | 149 fps | 216 fps | 133 fps | 2.7 GB |
+| 7 Black Pine | 225 fps | 124 fps | 199 fps | 114 fps | 2.8 GB |
+| 9 Meridian | 232 fps | 141 fps | 216 fps | 132 fps | 2.8 GB |
+| 10 Extraction | 271 fps | 155 fps | 230 fps | 131 fps | 2.8 GB |
+
+The worst single frame in these runs was 12.4 ms.
+
+"1440p-size" renders the 3D view at 1.334 times the 1920x1061 window (about 2560x1415) and scales it down, because this
+display cannot show 1440p. It uses plain scaling where the normal High preset runs FSR2, so it slightly understates the
+cost of real 1440p with FSR2. Control runs in Meridian at 1.0, 1.334 and 2.0 gave 259, 211 to 215 and 126 fps.
+
+With the shader cache removed, the Prologue had one 67 ms frame. An earlier build paused for 912 ms there once.
+While another program was using the GPU (about 60%), averages fell to 146 to 173 fps.
+
+Not measured: other hardware, a real 1440p display, and any Android device.

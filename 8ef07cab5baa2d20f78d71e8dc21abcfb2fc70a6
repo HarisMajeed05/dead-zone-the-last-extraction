@@ -1,0 +1,921 @@
+extends Node
+## Session controller: menus, loading, spawning, checkpoints, late join and chapter flow.
+
+signal tension_changed(v: float)
+signal said(who: String, text: String, radio: bool)
+
+var playing := false
+var loading := false
+var photo := false
+var god := false
+var no_save := false
+var _figures: Array = []
+var closing := false
+var social: Social
+## Whoever is talking right now, so the people around them can look and nod.
+var speaker: Node3D
+var speaking_until := 0
+var cam: Camera3D
+var voice: Node
+var rig: CameraRig
+var ai_talk: Node
+var learn: Node
+var mind: Node
+var tension := 0.0
+var chapter := 0
+var input: Node
+var _ready_peers := {}
+var _loading_since := 0.0
+var _failing := false
+var _pending_step := 0
+var _joining := {}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	G.main = self
+	G.world = $World
+	for c: Array in [["combat", "Combat", "res://Source/DZCombat/combat.gd"], ["inv", "Inv", "res://Source/DZCombat/inventory.gd"], ["mission", "Mission", "res://Source/DZMission/mission.gd"],
+			["talk", "Talk", "res://Source/DZMission/talk.gd"], ["ai", "AI", "res://Source/DZAI/ai.gd"], ["interact", "Interact", "res://Source/DZWorld/interact.gd"], ["sync", "Sync", "res://Source/DZMultiplayer/sync.gd"]]:
+		var n: Node = load(c[2]).new()
+		n.name = c[1]
+		n.process_mode = Node.PROCESS_MODE_PAUSABLE
+		$World.add_child(n)
+
+	G.combat = $World/Combat
+	G.inv = $World/Inv
+	G.mission = $World/Mission
+	G.talk = $World/Talk
+	G.ai = $World/AI
+	G.interact = $World/Interact
+	G.sync = $World/Sync
+	G.fx = Fx.new()
+	G.fx.name = "Fx"
+	$World.add_child(G.fx)
+	for h: String in ["Players", "Enemies", "Npcs"]:
+		var n := Node3D.new()
+		n.name = h
+		$World.add_child(n)
+	$World.process_mode = Node.PROCESS_MODE_PAUSABLE
+	rig = CameraRig.new()
+	$World.add_child(rig)
+	cam = rig.cam
+	cam.make_current()
+	mind = load("res://Source/DZAI/mind.gd").new()
+	mind.name = "Mind"
+	add_child(mind)
+	learn = load("res://Source/DZAI/learn.gd").new()
+	learn.name = "Learn"
+	add_child(learn)
+	social = Social.new()
+	social.name = "Social"
+	add_child(social)
+	ai_talk = load("res://Source/DZMission/ai_talk.gd").new()
+	ai_talk.name = "AiTalk"
+	add_child(ai_talk)
+	input = load("res://Source/DZPlatform/input_router.gd").new()
+	input.name = "InputRouter"
+	add_child(input)
+	voice = load("res://Source/DZMultiplayer/voice.gd").new()
+	voice.name = "Voice"
+	add_child(voice)
+	G.ui = load("res://Source/DZUI/ui.gd").new()
+	G.ui.name = "UI"
+	add_child(G.ui)
+	Net.player_joined.connect(_on_join)
+	Net.player_left.connect(_on_leave)
+	Net.doubted.connect(func(peer: int, why: String) -> void:
+		if Net.players.has(peer):
+			_toast("%s: the game keeps refusing what they send (%s). The group page can remove them." % [Net.players[peer]["name"], why], "warn"))
+	Net.session_closed.connect(_on_closed)
+	NavigationServer3D.map_set_cell_size($World.get_world_3d().navigation_map, 0.15)
+	NavigationServer3D.map_set_cell_height($World.get_world_3d().navigation_map, 0.2)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--test="):
+			var t: Node = load("res://Tests/%s.gd" % a.trim_prefix("--test=")).new()
+			t.name = "Test"
+			add_child(t)
+			return
+	G.ui.open_menu()
+
+
+func camera_distance(p: Vector3) -> float:
+	return cam.global_position.distance_to(p)
+
+
+# --- Starting and loading -----------------------------------------------------------------------
+
+func new_campaign(difficulty: String, leader: String, companion: String) -> void:
+	Campaign.new_game(difficulty, leader, companion)
+	G.inv.store = {}
+
+
+func continue_campaign(slot: String) -> bool:
+	if not Campaign.load_slot(slot):
+		return false
+	G.inv.store = Campaign.state["party"].duplicate(true)
+	return true
+
+
+## How far along the group is, on one scale for the story and the road.
+func stage_depth() -> int:
+	return int(Campaign.state["road"].get("n", 1)) if chapter >= Data.ROAD else chapter
+
+
+## Everybody who starts on the road rather than in the story brings the same modest pack.
+func pack_for_road() -> void:
+	for c: String in Data.characters:
+		G.inv.store[c] = {"slots": [{"id": "ammo_9mm", "n": 45}, {"id": "ammo_shell", "n": 8}, {"id": "bandage", "n": 3}, {"id": "bottle", "n": 2}], "fav": [], "weapons": {"primary": {"id": "shotgun", "mag": 6, "dur": 0.0}, "sidearm": {"id": "pistol", "mag": 12, "dur": 0.0}, "melee": {"id": "crowbar", "dur": 220.0}}, "upgrades": {}, "throw": "bottle"}
+	Campaign.state["party"] = G.inv.store.duplicate(true)
+	RoadGen.begin(Campaign.state)
+	Campaign.state["chapter"] = Data.ROAD
+
+
+## Leaves the story behind and takes to the road, with the same people, packs and memories.
+func start_road() -> void:
+	RoadGen.begin(Campaign.state)
+	Campaign.state["step"] = 0
+	Campaign.state["world"] = {}
+	start_chapter(Data.ROAD)
+
+
+## Host entry point for every zone change, checkpoint reload and new campaign.
+func start_chapter(idx: int, step := 0) -> void:
+	if not Net.is_server():
+		return
+	if step == 0:
+		Campaign.mark()
+	Campaign.state["chapter"] = idx
+	Net.lobby["difficulty"] = Campaign.state["difficulty"]
+	Net.set_lobby("in_game", true)
+	_ready_peers = {}
+	_joining = {}
+	_loading_since = Time.get_ticks_msec() / 1000.0
+	_pending_step = step
+	_load.rpc(idx, Campaign.public_state())
+
+
+@rpc("authority", "call_local", "reliable")
+func _load(idx: int, pub: Dictionary) -> void:
+	if not Net.is_server():
+		Campaign.state.merge(pub, true)
+	chapter = idx
+	if idx >= Data.ROAD:
+		RoadGen.install(Campaign.state["road"])
+	playing = false
+	loading = true
+	_failing = false
+	closing = false
+	_figures.clear()
+	get_tree().paused = false
+	var ch: Dictionary = Data.chapter(idx)
+	G.ui.show_loading(ch)
+	Sfx.stop_world()
+	await get_tree().create_timer(0.35).timeout
+	unload()
+	var lv: LevelBase = load("res://Source/DZWorld/levels/%s.gd" % ch["zone"]).new()
+	lv.zone_id = ch["zone"]
+	lv.name = "Level"
+	G.level = lv
+	$World.add_child(lv)
+	$World.move_child(lv, 0)
+	await lv.construct(int(Campaign.state["seed"]) + idx * 77, G.ui.loading_progress)
+	if Net.mode == Net.Mode.NONE:
+		return
+	if Net.is_server():
+		lv.bake_navigation("res://Content/Nav/%s.res" % ch["zone"])
+		# Navigation is built on a worker thread; wait until the start point can be routed from.
+		var map := NavigationServer3D.map_get_iteration_id($World.get_world_3d().navigation_map)
+		var at: Vector3 = lv.points["start"]["pos"]
+		for i in 240:
+			await get_tree().physics_frame
+			var nav: RID = $World.get_world_3d().navigation_map
+			if NavigationServer3D.map_get_iteration_id(nav) != map and NavigationServer3D.map_get_closest_point(nav, at).distance_to(at) < 4.0:
+				break
+	await _warm(lv)
+	for i in 3:
+		await get_tree().physics_frame
+	G.ui.loading_progress(1.0, "Waiting for the group" if Net.players.size() > 1 else "Ready")
+	_loaded.rpc_id(1)
+
+
+## Reads every model this zone can show, and draws each once behind the loading screen so its shaders compile there.
+func _warm(lv: LevelBase) -> void:
+	var need := {}
+	var types := {"shambler": true, "runner": true}
+	for g: String in lv.spawns:
+		for e: Dictionary in lv.spawns[g]:
+			types[e["type"]] = true
+	for t: String in types:
+		for m: String in Data.enemies[t]["models"]:
+			need[m] = true
+	for n: String in lv.npc_spots:
+		need[Data.npcs.get(n, {}).get("model", "npc_a")] = true
+	CharacterVisual.warm(need.keys())
+	if DisplayServer.get_name() == "headless":
+		return
+	var stage := Node3D.new()
+	$World.add_child(stage)
+	var at: Vector3 = lv.points["start"]["pos"] + Vector3(0, 1.0, -6.0)
+	var i := 0
+	for m: String in need:
+		var v := CharacterVisual.new()
+		stage.add_child(v)
+		v.setup(m, "zombie")
+		v.position = at + Vector3((i % 8) * 0.9 - 3.2, -1.0, -int(i / 8.0) * 1.2)
+		i += 1
+	var cam := Camera3D.new()
+	stage.add_child(cam)
+	cam.position = at + Vector3(0, 1.2, 5.0)
+	cam.make_current()
+	for f in 4:
+		await get_tree().process_frame
+	stage.queue_free()
+	if rig.get("cam"):
+		rig.cam.make_current()
+
+
+func unload() -> void:
+	for h: String in ["Players", "Enemies", "Npcs"]:
+		for n in $World.get_node(h).get_children():
+			n.name = "gone"
+			n.queue_free()
+	if G.level:
+		G.level.name = "OldLevel"
+		G.level.queue_free()
+	G.clear_refs()
+	G.combat.reset()
+	G.mission.reset()
+	G.talk.reset()
+	G.ai.reset()
+	G.interact.reset()
+	G.sync.reset()
+	rig.cut = {}
+	rig.snap()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _loaded() -> void:
+	if not Net.is_server():
+		return
+	var id := Net.sender()
+	if playing:
+		_admit(id)
+		return
+	_ready_peers[id] = true
+	_check_ready()
+
+
+func _check_ready() -> void:
+	if not loading or not Net.is_server():
+		return
+	var late := Time.get_ticks_msec() / 1000.0 - _loading_since > 90.0
+	for id: int in Net.players:
+		if not _ready_peers.has(id) and not late:
+			return
+	if not _ready_peers.has(1):
+		return
+	loading = false
+	_begin()
+
+
+func _begin() -> void:
+	var w: Dictionary = Campaign.state["world"]
+	var resume: bool = _pending_step > 0 and w.get("zone", "") == G.level.zone_id
+	var i := 0
+	for id: int in Net.players:
+		if _ready_peers.has(id):
+			var m := _start_mark(i, w.get("marker", "") if resume else "")
+			_spawn_player.rpc(id, Net.players[id]["char"], Net.players[id]["name"], false, m["pos"], deg_to_rad(m["yaw"]))
+			i += 1
+	var buddy: String = Campaign.state["companion"]
+	if Net.mode == Net.Mode.SOLO and buddy != "" and buddy != Net.players[1]["char"]:
+		var m := _start_mark(1, w.get("marker", "") if resume else "")
+		_spawn_player.rpc(-2, buddy, Data.characters[buddy]["name"].get_slice(" ", 0), true, m["pos"], deg_to_rad(m["yaw"]))
+	for n: String in G.level.npc_spots:
+		var s: Dictionary = G.level.npc_spots[n]
+		if Campaign.test(s.get("if", "")):
+			var pos: Vector3 = s["pos"]
+			var vis: bool = not s.get("hidden", false)
+			if resume and w.get("npcs", {}).has(n):
+				var a: Array = w["npcs"][n]
+				pos = Vector3(a[0], a[1], a[2])
+				vis = a[3]
+			_spawn_npc.rpc(n, pos, vis)
+			if resume and w["npcs"].get(n, [0, 0, 0, true, false])[4]:
+				G.npcs[n].follow = G.local
+	if resume:
+		G.interact.restore(w.get("it", {}))
+	_go.rpc(resume)
+	G.mission.begin(Data.chapter(chapter)["mission"], _pending_step if resume or _pending_step > 0 else 0)
+	if not resume:
+		Campaign.save()
+
+
+func _start_mark(i: int, marker: String) -> Dictionary:
+	if marker != "" and G.level.points.has(marker):
+		var m: Dictionary = G.level.points[marker].duplicate()
+		m["pos"] = _near_free(m["pos"], i)
+		return m
+	var k := "start" if i == 0 else "start_%d" % (i + 1)
+	if G.level.points.has(k):
+		return G.level.points[k]
+	var m: Dictionary = G.level.points["start"].duplicate()
+	m["pos"] = _near_free(m["pos"], i)
+	return m
+
+
+func _near_free(p: Vector3, i: int) -> Vector3:
+	if i == 0:
+		return p
+	for k in 12:
+		var a := (i * 2 + k) * TAU / 9.0
+		var q := p + Vector3(cos(a), 0, sin(a)) * 1.2
+		if G.ray(p + Vector3.UP, q + Vector3.UP, 65).is_empty() and not G.ray(q + Vector3.UP, q + Vector3.DOWN * 1.5, 1).is_empty():
+			return q + Vector3.UP * 0.05
+	return p
+
+
+@rpc("authority", "call_local", "reliable")
+func _spawn_player(id: int, c: String, n: String, is_bot: bool, pos: Vector3, yaw: float) -> void:
+	if G.players.has(id):
+		return
+	var p := Player.new()
+	p.bot = is_bot
+	p.setup(id, c, n)
+	p.position = pos + Vector3.UP * 0.05
+	p.yaw = yaw
+	G.players[id] = p
+	$World/Players.add_child(p)
+	p.finish()
+	if p.is_local:
+		G.local = p
+		rig.snap()
+	if is_bot and Net.is_server():
+		var b := Companion.new()
+		b.me = p
+		b.name = "Brain"
+		p.brain = b
+		p.add_child(b)
+		var v: Dictionary = G.inv.of(id)
+		if v["weapons"]["sidearm"].is_empty():
+			v["weapons"]["sidearm"] = {"id": "pistol", "mag": 12, "dur": 0.0}
+		p.equip("sidearm")
+	if Net.is_server():
+		G.inv.push(id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _spawn_npc(id: String, pos: Vector3, vis: bool) -> void:
+	if G.npcs.has(id):
+		return
+	var n := Npc.new()
+	var s: Dictionary = G.level.npc_spots[id].duplicate()
+	s["pos"] = pos
+	n.setup(id, s)
+	n.visible = vis
+	n.collision_layer = 8 if vis else 0
+	G.npcs[id] = n
+	$World/Npcs.add_child(n)
+
+
+@rpc("authority", "call_local", "reliable")
+func _go(resumed: bool) -> void:
+	playing = true
+	social.reset()
+	loading = false
+	Input.use_accumulated_input = false
+	var ch: Dictionary = Data.chapter(chapter)
+	G.ui.enter_game(ch, resumed)
+	Sfx.start_zone(G.level.ambience, ch.get("music", "calm"))
+	await get_tree().create_timer(0.2).timeout
+	if G.local:
+		var w: Dictionary = G.local.inv()["weapons"]
+		for s: String in ["primary", "sidearm", "melee"]:
+			if not w[s].is_empty():
+				G.local.equip(s)
+				break
+
+
+# --- Joining and leaving ------------------------------------------------------------------------
+
+func accepts_late_join() -> bool:
+	return playing and not _failing and G.ai.intensity < 0.35
+
+
+func _on_join(id: int) -> void:
+	if Net.is_server() and Net.lobby["in_game"]:
+		_joining[id] = true
+		_load.rpc_id(id, chapter, Campaign.public_state())
+
+
+func _admit(id: int) -> void:
+	if G.players.has(id) or not Net.players.has(id):
+		return
+	for p: Player in G.players.values():
+		_spawn_player.rpc_id(id, p.peer, p.char_id, p.display_name, p.bot, p.global_position, p.yaw)
+	for n: Npc in G.npcs.values():
+		_spawn_npc.rpc_id(id, n.id, n.global_position, n.visible)
+	_join_state.rpc_id(id, G.interact.snapshot(), G.ai.snapshot())
+	var lead: Array[Player] = G.living()
+	var pos: Vector3 = _near_free(lead[0].global_position, 1) if not lead.is_empty() else G.level.points["start"]["pos"]
+	_spawn_player.rpc(id, Net.players[id]["char"], Net.players[id]["name"], false, pos, 0.0)
+	var np: Player = G.players[id]
+	if G.inv.of(id)["weapons"]["sidearm"].is_empty():
+		G.inv.give_weapon(id, "pistol")
+		G.inv.add(id, "ammo_9mm", 24, true)
+		G.inv.add(id, "bandage", 1, true)
+	np.net_pos = pos
+	_go.rpc_id(id, true)
+	G.mission.resend(id)
+	for p: Player in G.players.values():
+		G.sync._weapon_shown.rpc_id(id, p.peer, p.weapon_slot, p.weapon_id)
+	toast_all("%s joined." % np.display_name)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _join_state(it: Dictionary, en: Array) -> void:
+	G.interact.restore(it)
+	G.ai.restore(en)
+
+
+func _on_leave(id: int) -> void:
+	_drop_player.rpc(id)
+	_ready_peers[id] = true
+	_check_ready()
+
+
+@rpc("authority", "call_local", "reliable")
+func _drop_player(id: int) -> void:
+	if G.players.has(id):
+		if Net.is_server():
+			toast_all("%s lost connection. Their place is held for two minutes." % G.players[id].display_name, "warn")
+		G.players[id].queue_free()
+		G.players.erase(id)
+
+
+func _on_closed(reason: String) -> void:
+	playing = false
+	loading = false
+	get_tree().paused = false
+	unload()
+	Sfx.stop_world()
+	G.ui.open_menu()
+	if reason != "":
+		G.ui.notice(reason)
+
+
+func leave() -> void:
+	if Net.is_server() and playing and not G.mission.finished:
+		Campaign.save()
+	Net.close("")
+
+
+func teleport(p: Player, pos: Vector3) -> void:
+	G.sync.allow_teleport(p)
+	_teleport.rpc(p.peer, pos)
+
+
+@rpc("authority", "call_local", "reliable")
+func _teleport(id: int, pos: Vector3) -> void:
+	if G.players.has(id):
+		G.players[id].global_position = pos
+		G.players[id].net_pos = pos
+		G.players[id].reset_physics_interpolation()
+
+
+# --- Chapter flow -------------------------------------------------------------------------------
+
+func fail() -> void:
+	if _failing:
+		return
+	_failing = true
+	stat("wipes", 1)
+	Campaign.event("the group was overrun at %s and only just got away" % Data.chapter(chapter)["place"])
+	G.fell(chapter, G.mission.step)
+	_failed.rpc()
+	await get_tree().create_timer(5.0).timeout
+	if Net.is_server() and Net.mode != Net.Mode.NONE:
+		reload_checkpoint()
+
+
+func reload_checkpoint() -> void:
+	var c := SaveSystem.read(Campaign.slot)
+	if not c.is_empty():
+		# Losses since the checkpoint are undone, but the wipe itself is remembered.
+		var stats: Dictionary = Campaign.state["stats"]
+		var events: Array = Campaign.state["events"]
+		Campaign.state = Campaign.fresh()
+		Campaign.state.merge(c, true)
+		Campaign.state["stats"] = stats
+		Campaign.state["events"] = events
+		G.inv.store = Campaign.state["party"].duplicate(true)
+		if Campaign.state["difficulty"] in ["story", "survivor"]:
+			_second_chance()
+	start_chapter(int(Campaign.state["chapter"]), int(Campaign.state["step"]))
+
+
+## A checkpoint reached with an empty gun must still be winnable: top each survivor up to a fighting minimum.
+func _second_chance() -> void:
+	var least := {"ammo_9mm": 24, "ammo_shell": 6, "ammo_rifle": 5, "bandage": 1}
+	for c: String in G.inv.store:
+		var v: Dictionary = G.inv.store[c]
+		for id: String in least:
+			var used: bool = id == "bandage"
+			for w: Dictionary in v["weapons"].values():
+				used = used or (not w.is_empty() and Data.weapons[w["id"]].get("ammo", "") == id)
+			if not used:
+				continue
+			var have := 0
+			var slot := {}
+			for s: Dictionary in v["slots"]:
+				if s["id"] == id:
+					have += int(s["n"])
+					slot = s
+			if have < int(least[id]):
+				if slot.is_empty():
+					slot = {"id": id, "n": 0}
+					v["slots"].append(slot)
+				slot["n"] = int(slot["n"]) + int(least[id]) - have
+
+
+@rpc("authority", "call_local", "reliable")
+func _failed() -> void:
+	G.ui.show_failed()
+	Sfx.music("fail")
+
+
+func chapter_done() -> void:
+	if not Net.is_server():
+		return
+	if chapter >= Data.ROAD:
+		_road_done()
+		return
+	var last := chapter >= Data.chapters.size() - 1
+	Campaign.event("the group made it out of %s" % Data.chapter(chapter)["title"])
+	if last:
+		Campaign.save()
+		_ended.rpc(Campaign.state["ending"], Campaign.public_state())
+		return
+	var told := Campaign.changes()
+	Campaign.state["chapter"] = chapter + 1
+	Campaign.state["step"] = 0
+	Campaign.state["world"] = {}
+	for p: Player in G.players.values():
+		if not p.alive():
+			p.revive(60.0)
+	Campaign.save()
+	_results.rpc(chapter, Campaign.state["stats"], told)
+
+
+## A stage is behind them. The next one is planned from how this one went.
+func _road_done() -> void:
+	var road: Dictionary = Campaign.state["road"]
+	var wipes := int(Campaign.state["stats"].get("wipes", 0)) - int(road.get("wipes0", 0))
+	for j: Dictionary in road["jobs"]:
+		learn.job_done(j["kind"], wipes)
+	if road["theme"] != "camp":
+		Campaign.event("they got through %s" % road["place"])
+	var gone := RoadGen.chapter(road)
+	for p: Player in G.players.values():
+		if not p.alive():
+			p.revive(60.0)
+	var kills := int(Campaign.state["stats"].get("kills", 0)) - int(road.get("kills0", 0))
+	Campaign.state["road"] = RoadGen.next(Campaign.state)
+	Campaign.state["road"]["wipes0"] = Campaign.state["stats"].get("wipes", 0)
+	Campaign.state["road"]["kills0"] = Campaign.state["stats"].get("kills", 0)
+	Campaign.state["chapter"] = Data.ROAD
+	Campaign.state["step"] = 0
+	Campaign.state["world"] = {}
+	Campaign.save()
+	Campaign.profile["road_best"] = maxi(int(Campaign.profile.get("road_best", 0)), int(road["n"]))
+	Campaign.save_profile()
+	_road_results.rpc({"n": int(road["n"]), "title": gone["title"], "art": gone["art"], "camp": road["theme"] == "camp", "wipes": wipes, "kills": kills, "note": learn.notes[-1] if not learn.notes.is_empty() else "",
+		"hook": RoadTales.hook(road, Campaign.state["road"], Data.characters[G.local.char_id]["name"] if G.local else "your name"), "next": RoadGen.chapter(Campaign.state["road"])["title"], "when": RoadGen.chapter(Campaign.state["road"])["date"]}, Campaign.state["stats"])
+	_write_brief()
+
+
+## While the report is on screen the model may write the next place's introduction. The authored one stands if it does not.
+func _write_brief() -> void:
+	var road: Dictionary = Campaign.state["road"]
+	var ch := RoadGen.chapter(road)
+	var t: String = await ai_talk.flavour("Write the introduction to the next stop, at most 45 words, second person plural or neutral, present tense. Facts, keep all of them and add no new names: %s Time: %s. Weather: %s. Lately: %s." % [ch["brief"], road["light"], road["weather"], "; ".join(Campaign.state["events"].slice(-3))], 320)
+	if t != "" and Campaign.state["road"] == road and not loading:
+		road["brief"] = t
+
+
+@rpc("authority", "call_local", "reliable")
+func _road_results(r: Dictionary, stats: Dictionary) -> void:
+	playing = false
+	G.ui.show_road(r, stats)
+	Sfx.music("calm")
+
+
+@rpc("authority", "call_local", "reliable")
+func _results(idx: int, stats: Dictionary, told: Array) -> void:
+	playing = false
+	G.ui.show_results(Data.chapter(idx), stats, told, Data.chapter(idx + 1))
+	Sfx.music("calm")
+
+
+@rpc("authority", "call_local", "reliable")
+func _ended(id: String, pub: Dictionary) -> void:
+	playing = false
+	Campaign.state.merge(pub, true)
+	if not Campaign.profile["endings"].has(id):
+		Campaign.profile["endings"].append(id)
+	Campaign.profile["finished"] = int(Campaign.profile["finished"]) + 1
+	Campaign.save_profile()
+	G.ui.show_ending(id)
+	Sfx.music("ending")
+
+
+func next_chapter() -> void:
+	if Net.is_server():
+		start_chapter(int(Campaign.state["chapter"]))
+
+
+# --- Shared presentation calls ------------------------------------------------------------------
+
+func stat(k: String, v: float) -> void:
+	var s: Dictionary = Campaign.state["stats"]
+	s[k] = float(s.get(k, 0)) + v
+
+
+func set_tension(v: float) -> void:
+	if absf(v - tension) > 0.04 or (v == 0.0 and tension != 0.0):
+		_tension.rpc(v)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _tension(v: float) -> void:
+	tension = v
+	tension_changed.emit(v)
+
+
+func toast(peer: int, text: String, kind := "") -> void:
+	if G.players.has(peer) and G.players[peer].bot:
+		return
+	if peer == Net.my_id():
+		_toast(text, kind)
+	elif Net.players.has(peer):
+		_toast.rpc_id(peer, text, kind)
+
+
+func toast_all(text: String, kind := "") -> void:
+	_toast.rpc(text, kind)
+
+
+@rpc("authority", "call_local", "reliable")
+func _toast(text: String, kind: String) -> void:
+	G.ui.toast(text, kind)
+
+
+@rpc("authority", "call_local", "reliable")
+func say(who: String, text: String, radio: bool) -> void:
+	said.emit(who, text, radio)
+	var body: Node3D = G.npcs.get(who)
+	if Data.characters.has(who):
+		for p: Player in G.players.values():
+			if p.char_id == who and not p.dead:
+				body = p
+		# Survivors who are not in this group are listening in from the camp radio.
+		radio = radio or body == null
+	if who.begins_with("str_") and not Data.npcs.has(who):
+		return
+	speaker = body if not radio else null
+	speaking_until = Time.get_ticks_msec() + int(G.mission.say_time(text) * 1000.0)
+	G.ui.subtitle(who, text, G.mission.say_time(text), radio)
+	Sfx.murmur(who, text, body, radio)
+
+
+@rpc("authority", "call_local", "reliable")
+func sound(id: String, pos: Vector3) -> void:
+	if pos == Vector3.ZERO:
+		Sfx.ui(id)
+	else:
+		Sfx.play_at(id, pos, 4.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func music(id: String) -> void:
+	Sfx.music(id)
+
+
+@rpc("authority", "call_local", "reliable")
+func camera_cut(a: Vector3, b: Vector3, look: Vector3, time: float, fov := 48.0) -> void:
+	rig.cut = {"from": a, "to": b, "look": look, "time": time, "fov": fov}
+	G.ui.letterbox(600.0 if closing else time)
+
+
+## Hands join in when somebody has something to say.
+@rpc("authority", "call_local", "unreliable")
+func gesture(who: String) -> void:
+	var n: Npc = G.npcs.get(who)
+	if n and n.clip == "" and n.speed < 0.2:
+		n.visual.play_upper("Idle_Talking", 1.0)
+
+
+@rpc("authority", "call_local", "unreliable")
+func far_sound(id: String, at: Vector3) -> void:
+	Sfx.play_at(id, at, 4.0, 140.0)
+
+
+func who_speaks(near: Vector3, reach: float) -> Node3D:
+	if speaker and is_instance_valid(speaker) and Time.get_ticks_msec() < speaking_until and speaker.global_position.distance_to(near) < reach:
+		return speaker
+	return null
+
+
+## Head and eye turn that brings a face towards somebody else's. Zero when they are behind.
+static func turn_to(at: Vector3, facing: float, other: Vector3) -> Vector2:
+	var l := Basis(Vector3.UP, -facing) * (other - at)
+	var a := atan2(-l.x, -l.z)
+	if absf(a) > 1.9:
+		return Vector2.ZERO
+	return Vector2(clampf(a, -1.0, 1.0), clampf(atan2(l.y, Vector2(l.x, l.z).length()), -0.4, 0.4))
+
+
+## Somebody standing in the distance who was not there a moment ago. Scenery: they cannot be reached or shot.
+@rpc("authority", "call_local", "reliable")
+func figure(model: String, at: Vector3, facing: float, walk: float) -> void:
+	if G.level == null or DisplayServer.get_name() == "headless":
+		return
+	var v := CharacterVisual.new()
+	G.level.add_child(v)
+	v.setup(model, "zombie" if model.begins_with("inf_") else "human")
+	v.global_position = at
+	v.rotation.y = facing + PI
+	_figures.append([v, walk, facing])
+
+
+## A framing chosen from where the group happens to be standing, so any chapter can end anywhere.
+func frame(kind: String) -> void:
+	var p: Player = G.local
+	for q: Player in G.living():
+		if not q.bot and (p == null or not p.alive()):
+			p = q
+	if p == null:
+		return
+	var at := p.global_position
+	var fwd := -Basis(Vector3.UP, p.yaw).z
+	var right := Basis(Vector3.UP, p.yaw).x
+	var head := at + Vector3.UP * 1.5
+	var a: Vector3
+	var b: Vector3
+	var look := head
+	match kind:
+		"face":
+			a = head + fwd * 2.1 + right * 0.75 + Vector3.DOWN * 0.05
+			b = head + fwd * 1.45 + right * 0.5
+		"back":
+			# Past the shoulder, down the way they came.
+			a = head + fwd * 1.5 + right * 0.8 + Vector3.UP * 0.25
+			b = head + fwd * 1.9 + right * 1.0 + Vector3.UP * 0.4
+			look = head - fwd * 14.0 + Vector3.DOWN * 0.6
+		"far":
+			# Past them, down the road, to whoever is standing there.
+			a = head - fwd * 1.5 + right * 0.5 + Vector3.UP * 0.2
+			b = head - fwd * 3.0 + right * 0.6 + Vector3.UP * 0.1
+			look = head - fwd * 24.0 + right * 1.2 + Vector3.DOWN * 0.45
+		_:
+			a = head - fwd * 3.2 + right * 1.6 + Vector3.UP * 0.5
+			b = head - fwd * 6.5 + right * 2.6 + Vector3.UP * 2.6
+			look = head + fwd * 2.0
+	var shots: Array[Vector3] = []
+	for v: Vector3 in [a, b]:
+		var hit := G.ray(head, v, 1)
+		shots.append(v if hit.is_empty() else head.lerp(hit["position"], 0.82))
+	camera_cut.rpc(shots[0], shots[1], look, 14.0, 24.0 if kind == "far" else 48.0)
+
+
+## Puts figures on the ground around the group: side and distance are measured from where they are looking.
+func figures(e: Dictionary) -> void:
+	var p: Player = G.local
+	if p == null:
+		return
+	if e.has("world"):
+		for q: Array in e["world"]:
+			var hit := G.ray(Vector3(q[0], 9.0, q[1]), Vector3(q[0], -9.0, q[1]), 1)
+			if not hit.is_empty():
+				figure.rpc(e["model"][randi() % e["model"].size()], hit["position"], deg_to_rad(float(e.get("turn", 0.0))), float(e.get("walk", 0.0)))
+		return
+	for q: Array in e["at"]:
+		var b := Basis(Vector3.UP, p.yaw)
+		var at := p.global_position + b * Vector3(q[0], 0, -float(q[1]))
+		var hit := G.ray(at + Vector3.UP * 14.0, at + Vector3.DOWN * 14.0, 1)
+		if not hit.is_empty() and absf(hit["position"].y - p.global_position.y) < 7.0:
+			var to := p.global_position - at
+			figure.rpc(e["model"][randi() % e["model"].size()], hit["position"], atan2(-to.x, -to.z) + deg_to_rad(float(e.get("turn", 0.0))), float(e.get("walk", 0.0)))
+
+
+## Closing scene on every machine: nobody can be hurt or steer, and it ends on a hard cut.
+@rpc("authority", "call_local", "reliable")
+func finale(on: bool) -> void:
+	closing = on
+	if on:
+		G.ui.start_finale()
+		if Net.is_server():
+			G.ai.quiet_down()
+			for p: Player in G.players.values():
+				p.light_on = p.light_on and G.level.sky_dark > 0.4
+	else:
+		rig.cut = {}
+		G.ui.cut_to_black()
+		Sfx.music("stop")
+		Sfx.ui("sting")
+
+
+@rpc("authority", "call_local", "reliable")
+func npc_event(e: Dictionary) -> void:
+	var n: Npc = G.npcs.get(e["id"])
+	if n == null:
+		return
+	if e.has("show"):
+		n.visible = e["show"]
+		n.collision_layer = 8 if e["show"] else 0
+	if e.has("clip"):
+		n.set_clip(e["clip"])
+	if e.has("talk"):
+		n.talkable = e["talk"]
+	if e.has("at"):
+		n.position = G.level.points[e["at"]]["pos"]
+		n.net_pos = n.position
+		n.goal = n.position
+		n.yaw = deg_to_rad(G.level.points[e["at"]]["yaw"])
+		n.set("_home", n.position)
+		n.set("_home_yaw", n.yaw)
+		n.net_yaw = n.yaw
+		n.reset_physics_interpolation()
+	if not Net.is_server():
+		return
+	if e.has("goto"):
+		n.follow = null
+		n.goal = G.level.points[e["goto"]]["pos"]
+		n.set("_home", n.goal)
+		n.set("_home_yaw", deg_to_rad(G.level.points[e["goto"]].get("yaw", 0.0)))
+		n.set("_home_clip", "")
+	if e.has("follow"):
+		n.follow = G.nearest_player(n.global_position) if e["follow"] else null
+		if not e["follow"]:
+			n.goal = n.global_position
+			n.set("_home", n.goal)
+			n.set("_home_clip", "")
+	if e.has("tree"):
+		G.talk.set_tree(e["id"], e["tree"])
+
+
+@rpc("authority", "call_local", "reliable")
+func level_event(n: String) -> void:
+	if G.level.has_method("on_event"):
+		G.level.call("on_event", n)
+
+
+func saved_note() -> void:
+	_saved.rpc()
+
+
+@rpc("authority", "call_local", "reliable")
+func _saved() -> void:
+	G.ui.saved()
+
+
+func _physics_process(delta: float) -> void:
+	G.clock += delta
+
+
+func _process(delta: float) -> void:
+	for f: Array in _figures:
+		var v: CharacterVisual = f[0]
+		if is_instance_valid(v):
+			var d: Vector3 = Basis(Vector3.UP, f[2]) * Vector3.FORWARD * float(f[1]) * delta
+			var hit := G.ray(v.global_position + d + Vector3.UP * 1.2, v.global_position + d + Vector3.DOWN * 1.5, 1)
+			v.global_position += d
+			if not hit.is_empty():
+				v.global_position.y = hit["position"].y
+			v.lod = 1
+			v.locomote(delta, float(f[1]), false)
+	if loading and Net.is_server() and Engine.get_process_frames() % 60 == 0:
+		_check_ready()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or (what == NOTIFICATION_APPLICATION_PAUSED and playing):
+		if Net.mode != Net.Mode.NONE and Net.is_server() and playing and not G.mission.finished:
+			Campaign.save()
+
+
+func ping(pos: Vector3) -> void:
+	_ping.rpc_id(1, pos)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _ping(pos: Vector3) -> void:
+	var id := Net.sender()
+	if Net.is_server() and G.players.has(id) and pos.is_finite() and Net.allow(id, "ping", 0.7, 3.0):
+		_pinged.rpc(pos, G.players[id].display_name)
+
+
+@rpc("authority", "call_local", "reliable")
+func _pinged(pos: Vector3, who: String) -> void:
+	G.ui.hud.ping(pos, who)

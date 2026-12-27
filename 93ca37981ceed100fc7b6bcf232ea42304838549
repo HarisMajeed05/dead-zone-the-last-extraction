@@ -1,0 +1,266 @@
+class_name UIKit
+## Shared look: palette, type and small widget builders for every screen.
+
+const INK := Color("0b0e0d")
+const PANEL := Color(0.055, 0.069, 0.064, 0.96)
+const PANEL_2 := Color("1a211e")
+const LINE := Color("36403a")
+const TEXT := Color("dfe3d8")
+const MUTED := Color("98a197")
+const AMBER := Color("e3a63e")
+const RED := Color("d2523a")
+const GREEN := Color("86b08f")
+const PAPER := Color("d9d2bd")
+const F := "res://Content/UI/Fonts/"
+
+static var _f: Dictionary = {}
+
+
+static func font(n: String) -> Font:
+	if not _f.has(n):
+		_f[n] = load(F + n + ".ttf")
+	return _f[n]
+
+
+static func scale() -> float:
+	return float(Settings.getv("access", "text_scale"))
+
+
+static func danger() -> Color:
+	return Color("ff8a3d") if Settings.getv("access", "colorblind") else RED
+
+
+static func good() -> Color:
+	return Color("6fb1e6") if Settings.getv("access", "colorblind") else GREEN
+
+
+static func box(c: Color, border := Color.TRANSPARENT, w := 0, pad := 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = c
+	s.border_color = border
+	s.set_border_width_all(w)
+	s.set_content_margin_all(pad)
+	return s
+
+
+static func theme() -> Theme:
+	var t := Theme.new()
+	var k := scale()
+	t.default_font = font("Barlow-Medium")
+	t.default_font_size = int(22 * k)
+	t.set_color("font_color", "Label", TEXT)
+	for c: String in ["Button", "OptionButton", "CheckButton", "LineEdit"]:
+		t.set_color("font_color", c, TEXT)
+		t.set_color("font_hover_color", c, Color.WHITE)
+		t.set_color("font_pressed_color", c, INK if c == "Button" else TEXT)
+		t.set_color("font_hover_pressed_color", c, INK if c == "Button" else TEXT)
+		t.set_color("font_focus_color", c, Color.WHITE)
+		t.set_color("font_disabled_color", c, Color(MUTED, 0.45))
+		t.set_font("font", c, font("Barlow-SemiBold"))
+		t.set_font_size("font_size", c, int(22 * k))
+		var n := box(PANEL_2, LINE, 1, 12)
+		n.content_margin_left = 18
+		n.content_margin_right = 18
+		var h := n.duplicate()
+		h.bg_color = Color("26302b")
+		h.border_color = MUTED
+		var p := n.duplicate()
+		p.bg_color = AMBER
+		p.border_color = AMBER
+		var fo := box(Color.TRANSPARENT, AMBER, 2, 0)
+		fo.set_expand_margin_all(2)
+		t.set_stylebox("normal", c, n)
+		t.set_stylebox("hover", c, h)
+		t.set_stylebox("pressed", c, p if c == "Button" else h)
+		t.set_stylebox("hover_pressed", c, p if c == "Button" else h)
+		t.set_stylebox("disabled", c, box(Color(PANEL_2, 0.4), Color(LINE, 0.4), 1, 12))
+		t.set_stylebox("focus", c, fo)
+	t.set_color("caret_color", "LineEdit", AMBER)
+	t.set_color("font_placeholder_color", "LineEdit", Color(MUTED, 0.7))
+	t.set_stylebox("panel", "PanelContainer", box(PANEL, LINE, 1, 24))
+	t.set_stylebox("panel", "TooltipPanel", box(INK, LINE, 1, 10))
+	t.set_stylebox("panel", "PopupMenu", box(PANEL_2, LINE, 1, 8))
+	t.set_font_size("font_size", "PopupMenu", int(21 * k))
+	t.set_constant("v_separation", "PopupMenu", 10)
+	t.set_constant("separation", "VBoxContainer", 10)
+	t.set_constant("separation", "HBoxContainer", 12)
+	var tr := box(LINE)
+	tr.content_margin_top = 3
+	tr.content_margin_bottom = 3
+	t.set_stylebox("slider", "HSlider", tr)
+	t.set_stylebox("grabber_area", "HSlider", box(AMBER))
+	t.set_stylebox("grabber_area_highlight", "HSlider", box(AMBER))
+	var grab := GradientTexture2D.new()
+	var g := Gradient.new()
+	g.colors = PackedColorArray([TEXT, TEXT])
+	grab.gradient = g
+	grab.width = 10
+	grab.height = 26
+	for n: String in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		t.set_icon(n, "HSlider", grab)
+	var sb := box(Color(MUTED, 0.5))
+	sb.content_margin_left = 4
+	sb.content_margin_right = 4
+	t.set_stylebox("grabber", "VScrollBar", sb)
+	t.set_stylebox("grabber_highlight", "VScrollBar", box(TEXT))
+	t.set_stylebox("grabber_pressed", "VScrollBar", box(AMBER))
+	t.set_stylebox("scroll", "VScrollBar", box(Color(LINE, 0.25)))
+	return t
+
+
+static func label(text: String, size := 22, color := TEXT, f := "Barlow-Medium") -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", font(f))
+	l.add_theme_font_size_override("font_size", int(size * scale()))
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+static func head(text: String, size := 44, color := TEXT) -> Label:
+	return label(text, size, color, "BarlowCondensed-SemiBold")
+
+
+static func para(text: String, width := 0.0, size := 22, color := TEXT, f := "Barlow-Regular") -> Label:
+	var l := label(text, size, color, f)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = width
+	return l
+
+
+static func button(text: String, act: Callable, primary := false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size.y = 52
+	if primary:
+		var s := box(AMBER, AMBER, 1, 12)
+		s.content_margin_left = 24
+		s.content_margin_right = 24
+		var h := s.duplicate()
+		h.bg_color = Color("f2bb5b")
+		b.add_theme_stylebox_override("normal", s)
+		b.add_theme_stylebox_override("hover", h)
+		for c: String in ["font_color", "font_hover_color", "font_focus_color"]:
+			b.add_theme_color_override(c, INK)
+	b.pressed.connect(func() -> void:
+		Sfx.ui("ui_ok")
+		act.call())
+	b.focus_entered.connect(func() -> void: Sfx.ui("ui_move"))
+	b.mouse_entered.connect(func() -> void:
+		if not b.disabled:
+			b.grab_focus())
+	return b
+
+
+## Large text-only entry used on the title and pause menus.
+static func menu_item(text: String, act: Callable, size := 46) -> Button:
+	var b := button(text, act)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_override("font", font("BarlowCondensed-SemiBold"))
+	b.add_theme_font_size_override("font_size", int(size * scale()))
+	var n := box(Color.TRANSPARENT, Color.TRANSPARENT, 0, 4)
+	n.content_margin_left = 0
+	n.content_margin_right = 30
+	var f := box(Color.TRANSPARENT, AMBER, 0, 4)
+	f.border_width_left = 5
+	f.set_expand_margin(SIDE_LEFT, 22)
+	for s: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		b.add_theme_stylebox_override(s, n)
+	b.add_theme_stylebox_override("focus", f)
+	b.add_theme_color_override("font_color", Color(TEXT, 0.78))
+	b.add_theme_color_override("font_focus_color", AMBER)
+	b.add_theme_color_override("font_hover_color", AMBER)
+	b.add_theme_color_override("font_pressed_color", AMBER)
+	return b
+
+
+static func vbox(sep := 10) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", sep)
+	return v
+
+
+static func hbox(sep := 12) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", sep)
+	return h
+
+
+static func margin(c: Control, l: int, t: int, r: int, b: int) -> MarginContainer:
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", l)
+	m.add_theme_constant_override("margin_top", t)
+	m.add_theme_constant_override("margin_right", r)
+	m.add_theme_constant_override("margin_bottom", b)
+	m.add_child(c)
+	return m
+
+
+static func spacer(h := 0.0) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size.y = h
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if h == 0.0:
+		c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return c
+
+
+static func rule(c := LINE) -> ColorRect:
+	var r := ColorRect.new()
+	r.color = c
+	r.custom_minimum_size.y = 1
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+static func scroll(c: Control, min_h := 0.0) -> ScrollContainer:
+	var s := ScrollContainer.new()
+	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	s.follow_focus = true
+	s.custom_minimum_size.y = min_h
+	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.add_child(c)
+	return s
+
+
+static func fill(c: Control) -> Control:
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return c
+
+
+static func clear(n: Node) -> void:
+	for c in n.get_children():
+		n.remove_child(c)
+		c.queue_free()
+
+
+static func focus_first(n: Node) -> bool:
+	for c in n.get_children():
+		if c is Control and not c.visible:
+			continue
+		if c is BaseButton and c.focus_mode == Control.FOCUS_ALL and not c.disabled:
+			c.grab_focus()
+			return true
+		if focus_first(c):
+			return true
+	return false
+
+
+static func time_text(sec: float) -> String:
+	var s := int(sec)
+	return "%d h %02d min" % [s / 3600, s / 60 % 60] if s >= 3600 else "%d min" % (s / 60)
+
+
+static func icon(id: String, px: float) -> TextureRect:
+	var t := TextureRect.new()
+	var path := "res://Content/UI/Icons/%s.png" % id
+	if ResourceLoader.exists(path):
+		t.texture = load(path)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(px, px)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t

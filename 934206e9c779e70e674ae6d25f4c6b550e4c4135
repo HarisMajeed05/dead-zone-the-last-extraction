@@ -1,0 +1,70 @@
+class_name RoadTales
+extends RefCounted
+## What is happening on the road beyond the stage you are in. One story runs from fire to fire: it starts as you leave a camp,
+## gets stranger at the end of every stop, and is answered at the next camp. After the last one they start over in a new order.
+
+const TALES := [
+	{"id": "register", "seed": "At first light the radio wakes on its own. A woman is reading out names, evenly, the way a teacher takes the register.",
+		"beats": ["The register again, clearer. She gets to nineteen names and stops. The nineteenth is {me}.", "Twenty-three names tonight. Four of them are people you walked past today.", "Tonight she reads one name only, and then: \"If you can hear this, do not answer. They are listening for whoever answers.\""],
+		"pay": "The woman with the register is sitting at this fire. She reads out everyone who has been seen alive, so that somebody, somewhere, stops looking in the wrong place. She had your name from the school. She is glad to see it walk in.", "gift": {"bandage": 2, "ammo_9mm": 12}},
+	{"id": "van", "seed": "There is a grey van on the ridge behind you with its engine running. When you raise the glasses it turns its lights off.",
+		"beats": ["The grey van is on the ridge again. Yesterday it was on a different ridge.", "The van is gone. Where it stood there are four tins, neatly stacked, and a drawing of your group. Everybody is in it. There is one person too many.", "At two in the morning the van goes past with its lights off, very slowly, and whoever is driving raises a hand."],
+		"pay": "The grey van is parked beside this fire with its bonnet up. Its driver has been going a mile ahead of you for three days, drawing off whatever was on the road. The extra person in the drawing was her. She wondered if you would mind.", "gift": {"ammo_shell": 6, "medkit": 1}},
+	{"id": "nine", "seed": "In the last glovebox before the bend there is a key on a wooden tag. NINE, it says, and under that, in a child's hand: dont open at night.",
+		"beats": ["Nine is painted on a mile post. Then on a barn. Then on the back of a road sign, with an arrow.", "The arrows agree with each other now. Whoever painted them was running by the last one.", "You found the door. It is a cellar, it is locked from the inside, and when you knocked once, something knocked back twice."],
+		"pay": "Nine was a family. Nine of them, four weeks under a barn, opening to nobody but whoever carried the key their grandfather hid on the road. They came out in daylight. They are at this fire, and they are being very loud about it.", "gift": {"food": 4, "bandage": 2}},
+	{"id": "convoy", "seed": "Fresh tyre tracks this morning. Six vehicles, heavy, going the way you are going. Only Meridian still has tread like that.",
+		"beats": ["Someone has started marking doors. A white line means searched. The last house you slept near had one by morning.", "The white lines have numbers beside them now. The newest one is the number of people in your group.", "The convoy is a mile ahead. Engines off, lights off, no guards. All six doors are standing open."],
+		"pay": "The crew of the convoy walked away from it. Eleven of them, at this fire, in other people's coats. They had orders to bring in more donors, and they stopped in the road and took a vote. The numbers on the doors were how many to leave food for.", "gift": {"ammo_rifle": 6, "medkit": 1}},
+	{"id": "dog", "seed": "A dog has been following since the camp. It has a collar, and something folded under it, and it will not come closer than thirty metres.",
+		"beats": ["The dog is still there. You got near enough to read the outside of the note. It is addressed to whoever is kind to him.", "He slept across the doorway last night. Nothing came through it.", "The dog is gone this morning, and the note is under a stone where he lay. \"He goes ahead to see if it is safe. If he is not at the next fire before you, do not stop there.\""],
+		"pay": "The dog is lying at this fire as if he owns it. He came in an hour ahead of you. His name is Captain. The man who wrote the note did not get this far, and everybody here has already agreed whose dog he is now.", "gift": {"food": 3, "ammo_9mm": 18}},
+	{"id": "piano", "seed": "Somebody is playing a piano. Eleven miles from the nearest house with a floor, somebody is playing a piano.",
+		"beats": ["The piano again. The same tune, with the same wrong note in the ninth bar.", "You saw them tonight, forty or fifty of the infected, all walking the same way. Towards the music. Away from you.", "No tune this time. Only the wrong note, by itself, once a minute, until dawn."],
+		"pay": "There is a truck beside this fire with a piano roped to the bed. She taught music in Corbin Falls, and when she sees torches on the road she parks a mile off and plays until they have gone by. A string broke. Somebody here had wire.", "gift": {"bottle": 3, "medkit": 1}},
+	{"id": "names", "seed": "A man mending a fence says your group came through yesterday. He describes every one of you. He is very sure.",
+		"beats": ["Another place that has already met you. This time you left owing them ammunition.", "They will not open the gate. They say the last time you were here, one of you cried, and none of you would say why.", "There is a small fire ahead with people round it. One of them is wearing a coat like yours, with {me} written in the collar."],
+		"pay": "They used your names because your names opened doors. The eldest is seventeen. They have put back what they could and written down what they could not. They would like to know how you do it, and whether they have to give the names back.", "gift": {"ammo_9mm": 18, "ammo_shell": 4}},
+	{"id": "tower", "seed": "There is a light in the fire tower on the north ridge. Short, short, long. It stops when you look at it for too long.",
+		"beats": ["The light in the tower again. They are not letters. They are numbers, and tonight's was smaller than last night's.", "Three, says the tower. Then nothing until morning.", "The tower says one."],
+		"pay": "It was counting fires. Every camp that lit up, the tower took one off the list, and this is the last of them. From tonight there is a light burning every night's walk from here to the county line. Somebody had to be the first to start counting.", "gift": {"battery": 2, "medkit": 1}},
+]
+
+
+## Which story the stage belongs to. Runs through all of them before any comes back.
+static func plan(old: Dictionary, n: int, r: RandomNumberGenerator) -> Array:
+	var bag: Array = old.get("tales", [])
+	bag = bag.duplicate()
+	if n % 4 == 1:
+		if not bag.is_empty():
+			bag.pop_front()
+		if bag.is_empty():
+			bag = range(TALES.size())
+			for i in range(bag.size() - 1, 0, -1):
+				var j := r.randi() % (i + 1)
+				var t: Variant = bag[i]
+				bag[i] = bag[j]
+				bag[j] = t
+	return bag
+
+
+static func _of(road: Dictionary) -> Dictionary:
+	var bag: Array = road.get("tales", [])
+	return {} if bag.is_empty() else TALES[clampi(int(bag[0]), 0, TALES.size() - 1)]
+
+
+## What the report says on the way out of `gone`, with `next` already planned.
+static func hook(gone: Dictionary, next: Dictionary, me: String) -> String:
+	var camp: bool = gone["theme"] == "camp"
+	var t := _of(next if camp else gone)
+	if t.is_empty():
+		return ""
+	return (str(t["seed"]) if camp else str(t["beats"][(int(gone["n"]) - 1) % 4])).replace("{me}", me)
+
+
+static func answer(road: Dictionary) -> String:
+	return str(_of(road).get("pay", ""))
+
+
+static func gift(road: Dictionary) -> Dictionary:
+	return _of(road).get("gift", {})
