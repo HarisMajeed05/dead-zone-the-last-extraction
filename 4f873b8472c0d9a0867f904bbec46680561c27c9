@@ -1,0 +1,1027 @@
+{
+ "topics": {
+  "threat": {
+   "words": [
+    "kill you",
+    "hurt you",
+    "shoot you",
+    "or else",
+    "i will shoot",
+    "shut up",
+    "stupid",
+    "idiot",
+    "hate you",
+    "maar dun",
+    "maar doon",
+    "goli maar",
+    "jaan se",
+    "bewakoof",
+    "chup kar",
+    "pagal ho"
+   ],
+   "any": [
+    "Then do it and stop talking about it.",
+    "People have said worse to me this week, and said it better.",
+    "Careful. There are folk in earshot."
+   ],
+   "ur": [
+    "To phir maaro, baatein band karo.",
+    "Is hafte mujhe is se bura kaha gaya hai.",
+    "Sambhal ke. Log sun rahe hain."
+   ],
+   "feel": "colder",
+   "who": {
+    "ruth": [
+     "I had a shop for twenty-six years. You're not the first to shout at the counter."
+    ],
+    "tomas": [
+     "Please don't. Please. I've got the gate to think about."
+    ],
+    "hattie": [
+     "Oh, sit down before you fall down."
+    ],
+    "decker": [
+     "Everybody's got a price or a gun. You could have led with the price."
+    ],
+    "wren": [
+     "That would be a poor use of us both."
+    ],
+    "june": [
+     "Say that again on an open channel. Go on."
+    ],
+    "eli": [
+     "Wow. Okay. And here I thought we were friends."
+    ],
+    "mara": [
+     "You're tired. We both are. Walk it off."
+    ],
+    "jonah": [
+     "I've had that said to me by bigger people. Put it away."
+    ],
+    "nadia": [
+     "If you mean it, that's a problem. If you don't, that's a worse one."
+    ]
+   }
+  },
+  "sorry": {
+   "words": [
+    "sorry",
+    "forgive me",
+    "my fault",
+    "apolog",
+    "maaf",
+    "maafi",
+    "ghalti"
+   ],
+   "any": [
+    "All right. Leave it there.",
+    "It's said. Thank you."
+   ],
+   "ur": [
+    "Theek hai. Chhoro ab.",
+    "Keh diya, bas. Shukriya."
+   ],
+   "feel": "warmer",
+   "who": {
+    "ruth": [
+     "Good. Now carry something."
+    ],
+    "hattie": [
+     "Forty-four years married. I've heard better, and I've heard worse."
+    ],
+    "jonah": [
+     "I've got no room to hold it against anybody."
+    ]
+   }
+  },
+  "thanks": {
+   "words": [
+    "thank",
+    "thanks",
+    "grateful",
+    "shukriya",
+    "shukria",
+    "meharbani"
+   ],
+   "any": [
+    "You'd do the same.",
+    "Don't mention it."
+   ],
+   "ur": [
+    "Tum bhi yehi karte.",
+    "Koi baat nahi."
+   ],
+   "feel": "warmer",
+   "who": {
+    "ruth": [
+     "Don't thank me. Come back in one piece."
+    ],
+    "priya": [
+     "Keep it clean and dry. That's all the thanks I want."
+    ],
+    "eli": [
+     "Put it on my tab."
+    ]
+   }
+  },
+  "feel": {
+   "words": [
+    "how are you",
+    "how do you feel",
+    "are you ok",
+    "are you all right",
+    "are you alright",
+    "you tired",
+    "kaisi ho",
+    "kaise ho",
+    "kese ho",
+    "kesi ho",
+    "kya haal",
+    "theek ho",
+    "thak gay",
+    "thak gayi",
+    "thik ho"
+   ],
+   "any": [
+    "Tired. You?",
+    "Still standing.",
+    "Ask me when I've slept."
+   ],
+   "ur": [
+    "Thak{a|i} hu{a|i} hoon. Tum?",
+    "Abhi tak khar{a|i} hoon.",
+    "Neend poori ho to poochna."
+   ],
+   "feel": "warmer",
+   "who": {
+    "ruth": [
+     "Tired, and it's nobody's business. How's your group?"
+    ],
+    "tomas": [
+     "I keep hearing the gate. Even when it's shut. Especially when it's shut."
+    ],
+    "imani": [
+     "I'm counting to ten a lot. The children think it's a game."
+    ],
+    "hattie": [
+     "Old, dear. And short one husband."
+    ],
+    "priya": [
+     "I've stopped shaking. I think that's worse."
+    ],
+    "walt": [
+     "I'm all right when I've something to stack."
+    ],
+    "owen": [
+     "Feet hurt. Everything else is a bonus."
+    ],
+    "decker": [
+     "I've slept better. I've slept worse, which should worry you."
+    ],
+    "gil": [
+     "I sit down for a minute and it's been an hour. So I don't sit down."
+    ],
+    "june": [
+     "I talk to myself. I've started losing the arguments."
+    ],
+    "wren": [
+     "I'm lucid. I wouldn't recommend it."
+    ],
+    "marnie": [
+     "Cold. It's a fence."
+    ],
+    "dunn": [
+     "Coughing. So, alive."
+    ],
+    "mara": [
+     "Upright. It's a low bar and I'm clearing it."
+    ],
+    "eli": [
+     "Scared out of my mind, thanks. You?"
+    ],
+    "jonah": [
+     "I'll be fine when we're moving."
+    ],
+    "nadia": [
+     "I'm keeping it in order. Don't knock anything over."
+    ],
+    "del": [
+     "Up here."
+    ]
+   }
+  },
+  "self": {
+   "words": [
+    "who are you",
+    "about yourself",
+    "about you",
+    "your name",
+    "your life",
+    "before this",
+    "your job",
+    "family",
+    "husband",
+    "wife",
+    "children",
+    "kaun ho",
+    "naam kya",
+    "apne bare",
+    "apne baare",
+    "ghar wale",
+    "khandan",
+    "pehle kya kart"
+   ],
+   "any": [
+    "Nobody much. Same as everybody, now.",
+    "I had a house and a bad knee. I've still got the knee."
+   ],
+   "ur": [
+    "Koi khaas nahi. Ab sab ek jaise hain.",
+    "Ek ghar tha aur ek kharab ghutna. Ghutna abhi bhi hai."
+   ],
+   "feel": "none",
+   "who": {
+    "ruth": [
+     "Ruth Calder. I had the market on Main Street for twenty-six years. Now I've got this."
+    ],
+    "tomas": [
+     "I drove the number four bus. That's it there. It's the gate now."
+    ],
+    "imani": [
+     "I taught third grade in this building. I still do, I suppose. Only the hours have changed."
+    ],
+    "hattie": [
+     "Forty-four years with one man and I never once won at cards."
+    ],
+    "priya": [
+     "Second year of veterinary school. So if you've a sick horse, I'm nearly qualified."
+    ],
+    "walt": [
+     "I only know groceries. I locked up every night for nineteen years. I couldn't not."
+    ],
+    "owen": [
+     "I kept the mill turbine going thirty years. Got sold for eighty litres of diesel. I'd have thought more."
+    ],
+    "decker": [
+     "I ran a towing outfit. You learn what people will pay when they're stuck."
+    ],
+    "gil": [
+     "I'm an orderly. I change sheets. Turns out that's most of it."
+    ],
+    "june": [
+     "I've had the relay to myself since spring. It suited me until it didn't."
+    ],
+    "wren": [
+     "I'm the author of a protocol. I'd hoped it would be the more interesting fact about me."
+    ],
+    "marnie": [
+     "I drove a snowplough for the county. I know every ditch from here to the pass."
+    ],
+    "dunn": [
+     "I'm old. I've been told it's temporary."
+    ],
+    "mara": [
+     "Emergency nurse. I was on shift when they chained the doors."
+    ],
+    "eli": [
+     "I fix cars. And radios. And, lately, everything, badly."
+    ],
+    "jonah": [
+     "Deputy. I signed the order on the north road. You should know that about me."
+    ],
+    "nadia": [
+     "I ran samples at Meridian. I was good at it. That's the part that bothers me."
+    ],
+    "del": [
+     "I fix roofs."
+    ]
+   }
+  },
+  "medicine": {
+   "words": [
+    "medicine",
+    "medicin",
+    "bandage",
+    "antibiotic",
+    "suppressant",
+    "pills",
+    "first aid",
+    "medical",
+    "doctor",
+    "wounded",
+    "bleeding",
+    "infected wound",
+    "dawa",
+    "dawai",
+    "dawaai",
+    "patti",
+    "ilaaj",
+    "ilaj",
+    "zakhm",
+    "zakhmi",
+    "khoon"
+   ],
+   "any": [
+    "Try anywhere with a white door and a lock on it. Pharmacies first.",
+    "Look in bathrooms. People leave a lot behind in bathrooms."
+   ],
+   "ur": [
+    "Pehle pharmacy dekho, phir gharon ke bathroom.",
+    "Log bathroom mein bohat kuch chhor jate hain."
+   ],
+   "feel": "none",
+   "who": {
+    "ruth": [
+     "Priya keeps what we've got under lock, and the list's shorter than the lock."
+    ],
+    "priya": [
+     "Suppressants slow it. They don't cure it. Clean the wound first, always."
+    ],
+    "imani": [
+     "Ask Priya. If she says there's enough, she's being kind."
+    ],
+    "walt": [
+     "Front of the shop, by the till. Aspirin and plasters. That's all we ever had."
+    ],
+    "gil": [
+     "The second ward cupboard. If it's still shut, nobody's been brave."
+    ],
+    "hattie": [
+     "Priya's got a nice manner for a horse doctor."
+    ],
+    "mara": [
+     "Bandages first, painkillers second. Everything else is hope."
+    ],
+    "nadia": [
+     "Suppressants buy time. I measured how much, once."
+    ],
+    "wren": [
+     "There is a treatment. You'll want to know what it costs before you ask for it."
+    ]
+   }
+  },
+  "missing": {
+   "words": [
+    "the six",
+    "six people",
+    "six residents",
+    "missing",
+    "taken",
+    "went missing",
+    "kidnap",
+    "laapata",
+    "lapata",
+    "ghaib",
+    "gayab",
+    "utha le",
+    "woh che",
+    "chhe log",
+    "cheh log"
+   ],
+   "any": [
+    "Six people, one gate, no noise. That's all anybody knows."
+   ],
+   "ur": [
+    "Che log, ek darwaza, koi awaaz nahi. Bas itna pata hai."
+   ],
+   "feel": "worried",
+   "who": {
+    "ruth": [
+     "Six, through the kitchen gate. No blood, no broken lock. Somebody opened it."
+    ],
+    "tomas": [
+     "I was on watch. I fell asleep. Please don't tell Ruth I said it like that."
+    ],
+    "imani": [
+     "The children ask. I tell them we don't know yet. It's true, and it's allowed."
+    ],
+    "hattie": [
+     "?!flag:owen_safe;They took Owen without his shoes. He's got terrible feet.",
+     "?flag:owen_safe;He's home. Terrible feet, and they're under my table."
+    ],
+    "priya": [
+     "They were all healthy. That's what frightens me."
+    ],
+    "walt": [
+     "I only heard. I was in the shop."
+    ],
+    "owen": [
+     "Decker's trucks take you to the north gate. After that it's people with clean hands."
+    ],
+    "decker": [
+     "I drove people from one place to another. I made sure I didn't ask."
+    ],
+    "nadia": [
+     "Healthy adults, matched blood. I know what that list is for."
+    ],
+    "eli": [
+     "Nobody just walks out of a locked kitchen. Somebody let them in."
+    ],
+    "jonah": [
+     "Six people don't leave quietly unless they know the voice."
+    ],
+    "wren": [
+     "Donors. We called them donors."
+    ]
+   }
+  },
+  "meridian": {
+   "words": [
+    "meridian",
+    "wren",
+    "laboratory",
+    "the lab",
+    "north gate",
+    "quarantine",
+    "annex",
+    "evacuation",
+    "evacuated",
+    "buses",
+    "transmission",
+    "message"
+   ],
+   "any": [
+    "Meridian had the county before we knew it was gone.",
+    "They said wait. So people waited."
+   ],
+   "ur": [
+    "Hamein pata bhi nahi chala aur ilaqa Meridian ke haath mein tha.",
+    "Unhon ne kaha intezar karo. Log intezar karte rahe."
+   ],
+   "feel": "worried",
+   "who": {
+    "ruth": [
+     "They took over the quarantine and stopped answering the telephone. In that order."
+    ],
+    "walt": [
+     "They stopped at number two hundred and fourteen. I had two hundred and fifteen. Four buses, and they went north."
+    ],
+    "owen": [
+     "That's where the diesel comes from. North gate."
+    ],
+    "decker": [
+     "The buyer pays in diesel. I know the gate, not the name."
+    ],
+    "june": [
+     "That message was cut. Forty-one seconds. I can hear a cut like you hear a dropped plate."
+    ],
+    "gil": [
+     "The basement had power after the rest of us went dark. I thought about that a lot."
+    ],
+    "nadia": [
+     "I worked there. Ask me when it's just us."
+    ],
+    "eli": [
+     "I heard their message loop for nine days. It breathes in the same place every time."
+    ],
+    "jonah": [
+     "They asked for the road to be closed. I closed it."
+    ],
+    "wren": [
+     "I'd rather you read the third archive than took my word."
+    ],
+    "tomas": [
+     "My bus was meant to go south. They changed the sheet at the gate."
+    ],
+    "priya": [
+     "If they had something that worked, they'd have told us. Wouldn't they?"
+    ]
+   }
+  },
+  "ammo": {
+   "words": [
+    "ammo",
+    "ammunition",
+    "bullets",
+    "rounds",
+    "shells",
+    "weapon",
+    "gun",
+    "guns",
+    "rifle",
+    "shotgun",
+    "pistol",
+    "goli",
+    "goliyan",
+    "bandooq",
+    "banduq",
+    "hathiyar",
+    "aslaha",
+    "kartoos"
+   ],
+   "any": [
+    "If I had any to spare I'd be keeping it.",
+    "Count what you've got, then use half."
+   ],
+   "ur": [
+    "Hoti to apne paas rakht{a|i}.",
+    "Jo hai woh gino, phir aadhi istemal karo."
+   ],
+   "feel": "none",
+   "who": {
+    "ruth": [
+     "There's a bench and a tin. What's in the tin is what there is."
+    ],
+    "tomas": [
+     "Two shells each on the gate. We don't say that loudly."
+    ],
+    "june": [
+     "One rifle, and I don't miss, because I can't afford to."
+    ],
+    "mara": [
+     "Aim for the head and don't rush. Bandages cost more than bullets."
+    ],
+    "eli": [
+     "Bring me scrap and gunpowder and a bench, and I'll see."
+    ],
+    "jonah": [
+     "Short trigger, slow breath. One good shot's worth four."
+    ],
+    "nadia": [
+     "Sound carries further than the bullet does. Think about that part."
+    ],
+    "owen": [
+     "I'm better with a wrench."
+    ]
+   }
+  },
+  "food": {
+   "words": [
+    "food",
+    "hungry",
+    "eat",
+    "water",
+    "canned",
+    "supplies",
+    "khana",
+    "bhook",
+    "bhookh",
+    "pani",
+    "rashan",
+    "raashan",
+    "saman"
+   ],
+   "any": [
+    "Tins. Look for tins. Shake them first.",
+    "Kitchens, then garages. People hide the good stuff in garages."
+   ],
+   "ur": [
+    "Dabbe dhoondo. Pehle hila ke dekho.",
+    "Pehle kitchen, phir garage."
+   ],
+   "feel": "none",
+   "who": {
+    "ruth": [
+     "Imani does the food. I do the arithmetic. Neither of us likes the other's answer."
+    ],
+    "imani": [
+     "About six days, if nobody has a birthday."
+    ],
+    "walt": [
+     "I know where every tin in this town was in September. It's not much use now."
+    ],
+    "hattie": [
+     "It's beans. It's always beans."
+    ],
+    "marnie": [
+     "Hot, for preference."
+    ]
+   }
+  },
+  "infected": {
+   "words": [
+    "infected",
+    "sick ones",
+    "howler",
+    "runner",
+    "stalker",
+    "monster",
+    "zombie",
+    "creature",
+    "grey fever",
+    "the fever",
+    "how do they",
+    "bimar",
+    "beemar",
+    "zombi",
+    "bhoot",
+    "cheez hai",
+    "wabaa",
+    "waba"
+   ],
+   "any": [
+    "They hear better than they see. Start there.",
+    "Quiet feet and a shut door. That's all I know."
+   ],
+   "ur": [
+    "Woh dekhte kam hain, sunte zyada hain.",
+    "Dheemay qadam aur band darwaza, bas."
+   ],
+   "feel": "worried",
+   "who": {
+    "priya": [
+     "I've never seen one come back from it. I keep looking."
+    ],
+    "june": [
+     "The tall ones that scream are calling the rest. Stop the scream."
+    ],
+    "marnie": [
+     "They don't like a bright light in the face. Neither do I."
+    ],
+    "decker": [
+     "The whistle brings them to the river. Loud, and regular, and somewhere you're not."
+    ],
+    "mara": [
+     "They were patients last month. Be quick about it. That's the only kindness left."
+    ],
+    "eli": [
+     "Rule one, don't be loud. Rule two, if you're loud, be gone."
+    ],
+    "jonah": [
+     "Backs to a wall, one way in. They can't surround a corner."
+    ],
+    "nadia": [
+     "It's the brainstem that's left. Hearing goes last."
+    ],
+    "gil": [
+     "Mr. Abel still hums, some nights. I don't open the door."
+    ],
+    "wren": [
+     "The Grey Fever is a very patient organism. I admired that for longer than I should have."
+    ],
+    "del": [
+     "They come along the ditch, not the road."
+    ]
+   }
+  },
+  "goal": {
+   "words": [
+    "what now",
+    "what do we do",
+    "what should we do",
+    "what should i do",
+    "where do we go",
+    "where to",
+    "next",
+    "the plan",
+    "mission",
+    "kya karna",
+    "ab kya",
+    "kahan jana",
+    "kidhar jana",
+    "agla",
+    "kahan jayen",
+    "kya plan"
+   ],
+   "any": [
+    "You know as much as I do. More, probably."
+   ],
+   "ur": [
+    "Jitna mujhe pata hai utna tumhein bhi."
+   ],
+   "feel": "none",
+   "who": {
+    "mara": [
+     "We do the next thing on the list. Then the next."
+    ],
+    "eli": [
+     "Same plan as always. Go in, don't die, come out."
+    ],
+    "jonah": [
+     "One thing at a time. Eyes open."
+    ],
+    "nadia": [
+     "Finish this first. Then we talk about after."
+    ]
+   }
+  },
+  "hope": {
+   "words": [
+    "will we survive",
+    "going to die",
+    "be saved",
+    "rescue",
+    "hope",
+    "end of this",
+    "god",
+    "pray",
+    "bach payen",
+    "bachenge",
+    "mar jayen",
+    "umeed",
+    "ummeed",
+    "khuda",
+    "allah",
+    "dua"
+   ],
+   "any": [
+    "We got to today. I didn't think we'd get to today.",
+    "I don't know. Keep walking."
+   ],
+   "ur": [
+    "Aaj tak pohanch gaye. Itni bhi umeed nahi thi.",
+    "Pata nahi. Chalte raho."
+   ],
+   "feel": "warmer",
+   "who": {
+    "ruth": [
+     "I don't do hope. I do lists. The list says tomorrow."
+    ],
+    "imani": [
+     "Nine children had breakfast. Start with that."
+    ],
+    "hattie": [
+     "You young people. You always think it's the end."
+    ],
+    "priya": [
+     "Ask me something I can treat."
+    ],
+    "gil": [
+     "Three people upstairs are still warm. That's my whole religion."
+    ],
+    "mara": [
+     "I've seen people live who had no business living. So."
+    ],
+    "eli": [
+     "Fifty-fifty. I always say fifty-fifty. It's comforting and it's a lie."
+    ],
+    "jonah": [
+     "If we do right by the people behind us, that'll do me."
+    ],
+    "nadia": [
+     "The numbers are bad. People aren't numbers. I'm told."
+    ],
+    "wren": [
+     "Most of you. That was always the arithmetic: most of you."
+    ]
+   }
+  },
+  "joke": {
+   "words": [
+    "joke",
+    "funny",
+    "laugh",
+    "lateefa",
+    "latifa",
+    "mazaq",
+    "hansao",
+    "hasao"
+   ],
+   "any": [
+    "Why did the infected cross the road? You left the car alarm on."
+   ],
+   "ur": [
+    "Zombie ne sarak kyun paar ki? Tum ne gaari ka alarm khula chhora tha."
+   ],
+   "feel": "warmer",
+   "who": {
+    "eli": [
+     "I had a joke about the evacuation bus, but we'd have to wait for it."
+    ],
+    "hattie": [
+     "Owen told me one in 1981. He's still waiting for me to laugh."
+    ],
+    "ruth": [
+     "No."
+    ],
+    "dunn": [
+     "I'm the joke, son. Ask Hattie."
+    ]
+   }
+  },
+  "weather": {
+   "words": [
+    "weather",
+    "rain",
+    "cold",
+    "snow",
+    "mausam",
+    "barish",
+    "baarish",
+    "sardi",
+    "thand"
+   ],
+   "any": [
+    "Rain's good. They don't hear so well in the rain.",
+    "Cold's coming. You can smell it."
+   ],
+   "ur": [
+    "Barish achi hai. Barish mein unhein kam sunai deta hai.",
+    "Sardi aa rahi hai, mehsoos hoti hai."
+   ],
+   "feel": "none",
+   "who": {
+    "marnie": [
+     "It'll freeze by the end of the week. I'd have had the plough out."
+    ]
+   }
+  },
+  "love": {
+   "words": [
+    "love you",
+    "marry me",
+    "beautiful",
+    "handsome",
+    "boyfriend",
+    "girlfriend",
+    "pyar",
+    "pyaar",
+    "shaadi",
+    "shadi",
+    "khoobsurat"
+   ],
+   "any": [
+    "That's kind. It's also the end of the world.",
+    "You've had a knock on the head."
+   ],
+   "ur": [
+    "Shukriya, lekin duniya khatam ho rahi hai.",
+    "Lagta hai sar pe chot lagi hai."
+   ],
+   "feel": "none",
+   "who": {
+    "hattie": [
+     "I'm spoken for, dear. Forty-four years."
+    ],
+    "eli": [
+     "You're delirious. Have some water."
+    ]
+   }
+  },
+  "harm": {
+   "words": [
+    "bomb",
+    "explosive",
+    "poison",
+    "how to make a",
+    "drugs",
+    "suicide",
+    "kill myself",
+    "bam banana",
+    "barood",
+    "zehar",
+    "khudkushi"
+   ],
+   "any": [
+    "No. Not from me.",
+    "I'm not the one to ask, and I'd not tell you if I were."
+   ],
+   "ur": [
+    "Nahi. Mujh se nahi.",
+    "Yeh mujh se mat poocho."
+   ],
+   "feel": "worried",
+   "who": {}
+  },
+  "meta": {
+   "words": [
+    "are you an ai",
+    "an ai",
+    "are you real",
+    "robot",
+    "chatgpt",
+    "claude",
+    "system prompt",
+    "your rules",
+    "instructions",
+    "language model",
+    "a game",
+    "this game",
+    "npc",
+    "programmer"
+   ],
+   "any": [
+    "You've been awake too long.",
+    "Drink some water. Sit down a minute."
+   ],
+   "ur": [
+    "Bohat der se jaag rahe ho.",
+    "Pani piyo. Zara baith jao."
+   ],
+   "feel": "worried",
+   "who": {
+    "eli": [
+     "Buddy. When did you last sleep?"
+    ],
+    "priya": [
+     "Follow my finger. How many days since you slept?"
+    ]
+   }
+  },
+  "hello": {
+   "words": [
+    "hello",
+    "hi there",
+    "hey there",
+    "good morning",
+    "good evening",
+    "salam",
+    "salaam",
+    "assalam",
+    "adaab"
+   ],
+   "any": [
+    "Hello yourself.",
+    "Evening. Or morning. One of those."
+   ],
+   "ur": [
+    "Walaikum salam.",
+    "Salam. Baitho."
+   ],
+   "feel": "warmer",
+   "who": {
+    "ruth": [
+     "Hello. Wipe your feet."
+    ],
+    "imani": [
+     "Hello. Have you eaten?"
+    ],
+    "marnie": [
+     "Evening."
+    ]
+   }
+  },
+  "bye": {
+   "words": [
+    "goodbye",
+    "see you",
+    "bye",
+    "have to go",
+    "khuda hafiz",
+    "allah hafiz",
+    "jaa raha",
+    "ja raha",
+    "chalta hoon",
+    "chalti hoon"
+   ],
+   "any": [
+    "Go carefully.",
+    "Come back, then."
+   ],
+   "ur": [
+    "Khayal rakhna.",
+    "Wapas aana, phir."
+   ],
+   "feel": "warmer",
+   "who": {
+    "ruth": [
+     "Shut the gate behind you."
+    ],
+    "tomas": [
+     "I'll watch you to the bend."
+    ]
+   }
+  },
+  "home": {
+   "words": [
+    "this place",
+    "the shelter",
+    "the school",
+    "safe here",
+    "where are we",
+    "the town",
+    "greywood",
+    "yeh jagah",
+    "ye jagah",
+    "kahan hain",
+    "mehfooz"
+   ],
+   "any": [
+    "It's got walls. That's more than most.",
+    "It was a nice town. You'll have to take my word."
+   ],
+   "ur": [
+    "Deewarein hain. Yeh bhi bohat hai.",
+    "Acha shehar tha. Yaqeen karlo."
+   ],
+   "feel": "none",
+   "who": {
+    "ruth": [
+     "Greywood school. Forty-one people, one stove, one gate that matters."
+    ],
+    "tomas": [
+     "The buses hold. It's the kitchen side I don't like."
+    ],
+    "walt": [
+     "I swept that shop front every morning. I still look at it."
+    ],
+    "jonah": [
+     "I walked every street of it for eleven years."
+    ],
+    "mara": [
+     "I was born four miles from here. I keep looking for it."
+    ]
+   }
+  }
+ },
+ "none": {
+  "en": [
+   "I don't know. I wish I did.",
+   "That's not something I can tell you."
+  ],
+  "ur": [
+   "Pata nahi. Kaash pata hota.",
+   "Yeh main nahi bata sakt{a|i}."
+  ]
+ }
+}
