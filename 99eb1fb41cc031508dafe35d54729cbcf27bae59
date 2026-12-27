@@ -1,0 +1,25 @@
+extends Control
+## Credits, including every licence that asks to be named.
+
+
+func _ready() -> void:
+	var bg := ColorRect.new()
+	bg.color = UIKit.INK
+	UIKit.fill(bg)
+	add_child(bg)
+	var v := UIKit.vbox(8)
+	for s: Dictionary in Data.credits:
+		v.add_child(UIKit.spacer(18))
+		v.add_child(UIKit.head(s["head"], 40, UIKit.AMBER))
+		for l: String in s["lines"]:
+			v.add_child(UIKit.para(l, 1100, 23))
+	var o := UIKit.vbox(16)
+	UIKit.fill(o)
+	o.offset_left = 110
+	o.offset_right = -110
+	o.offset_top = 60
+	o.offset_bottom = -50
+	o.add_child(UIKit.head("Credits", 72))
+	o.add_child(UIKit.scroll(v))
+	o.add_child(UIKit.button("Back", G.ui.pop))
+	add_child(o)

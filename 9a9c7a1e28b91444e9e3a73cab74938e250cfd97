@@ -1,0 +1,161 @@
+extends Node
+## Party voice. The microphone opens only in a co-op session, and by default only while the talk key is held.
+## 16 kHz mono, mu-law, 40 ms packets (about 17 kB/s per speaker), relayed by the host, which drops malformed or excessive data.
+
+const RATE := 16000
+const FRAME := 640
+var talking := {}
+var received := {}
+var _mic: AudioStreamPlayer
+var _cap: AudioEffectCapture
+var _rest := PackedFloat32Array()
+var _pos := 0.0
+var _out := {}
+var _hang := 0.0
+
+
+func _ready() -> void:
+	name = "Voice"
+	var bus := AudioServer.bus_count
+	AudioServer.add_bus(bus)
+	AudioServer.set_bus_name(bus, "Mic")
+	AudioServer.set_bus_volume_db(bus, -80.0)
+	_cap = AudioEffectCapture.new()
+	_cap.buffer_length = 0.3
+	AudioServer.add_bus_effect(bus, _cap)
+	Net.player_left.connect(_forget)
+	Net.session_closed.connect(func(_r: String) -> void:
+		_stop()
+		for id: int in _out.keys():
+			_forget(id))
+
+
+func available() -> bool:
+	return Net.mode in [Net.Mode.HOST, Net.Mode.CLIENT] and Settings.getv("network", "voice")
+
+
+func _process(delta: float) -> void:
+	for id: int in talking.keys():
+		talking[id] -= delta
+		if talking[id] <= 0.0:
+			talking.erase(id)
+	var want: bool = available() and (Input.is_action_pressed("voice") if Settings.getv("network", "voice_ptt") else true)
+	if want and _mic == null and Settings.is_mobile and not OS.request_permission("RECORD_AUDIO"):
+		return
+	if want and _mic == null:
+		_mic = AudioStreamPlayer.new()
+		_mic.stream = AudioStreamMicrophone.new()
+		_mic.bus = "Mic"
+		add_child(_mic)
+		_mic.play()
+		_cap.clear_buffer()
+	elif not want and _mic:
+		_stop()
+	if _mic == null:
+		return
+	var n := _cap.get_frames_available()
+	if n > 0:
+		feed(_cap.get_buffer(n), AudioServer.get_mix_rate(), delta)
+
+
+func _stop() -> void:
+	if _mic:
+		_mic.queue_free()
+		_mic = null
+	_rest.clear()
+
+
+## Takes raw stereo frames, resamples and sends complete packets. Open microphones are gated on loudness.
+func feed(buf: PackedVector2Array, rate: float, delta: float) -> void:
+	var step := rate / RATE
+	while _pos < buf.size():
+		var v := buf[int(_pos)]
+		_rest.append((v.x + v.y) * 0.5)
+		_pos += step
+	_pos -= buf.size()
+	while _rest.size() >= FRAME:
+		var part := _rest.slice(0, FRAME)
+		_rest = _rest.slice(FRAME)
+		var e := 0.0
+		for x in part:
+			e += x * x
+		_hang = 0.35 if sqrt(e / FRAME) > 0.012 else _hang - 0.04
+		if Settings.getv("network", "voice_ptt") or _hang > 0.0:
+			_send.rpc_id(1, encode(part))
+			talking[Net.my_id()] = 0.25
+
+
+static func encode(f: PackedFloat32Array) -> PackedByteArray:
+	var o := PackedByteArray()
+	o.resize(f.size())
+	for i in f.size():
+		var x := clampf(f[i], -1.0, 1.0)
+		var m := log(1.0 + 255.0 * absf(x)) / log(256.0)
+		o[i] = int(roundf(m * 127.0)) | (128 if x < 0.0 else 0)
+	return o
+
+
+static func decode(b: PackedByteArray) -> PackedVector2Array:
+	var o := PackedVector2Array()
+	o.resize(b.size())
+	for i in b.size():
+		var m := (b[i] & 127) / 127.0
+		var x := (pow(256.0, m) - 1.0) / 255.0 * (-1.0 if b[i] & 128 else 1.0)
+		o[i] = Vector2(x, x)
+	return o
+
+
+@rpc("any_peer", "call_local", "unreliable_ordered", 2)
+func _send(d: PackedByteArray) -> void:
+	if not Net.is_server():
+		return
+	var from := Net.sender()
+	if d.size() != FRAME or not Net.players.has(from) or not Net.allow(from, "voice", 30.0, 20.0):
+		return
+	for id: int in Net.players:
+		if id != from:
+			if id == 1:
+				_hear(from, d)
+			else:
+				_hear.rpc_id(id, from, d)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 2)
+func _hear(from: int, d: PackedByteArray) -> void:
+	if Net.muted.has(from) or not Settings.getv("network", "voice") or d.size() != FRAME:
+		return
+	received[from] = int(received.get(from, 0)) + 1
+	talking[from] = 0.3
+	if not _out.has(from):
+		var p := AudioStreamPlayer.new()
+		var g := AudioStreamGenerator.new()
+		g.mix_rate = RATE
+		g.buffer_length = 0.5
+		p.stream = g
+		p.bus = "Dialogue"
+		p.volume_db = 3.0
+		add_child(p)
+		_out[from] = {"p": p, "wait": []}
+	var o: Dictionary = _out[from]
+	var p: AudioStreamPlayer = o["p"]
+	o["wait"].append(d)
+	# Hold three packets back after a pause so small delays do not break words.
+	if not p.playing and o["wait"].size() < 3:
+		return
+	if not p.playing:
+		p.play()
+	var pb: AudioStreamGeneratorPlayback = p.get_stream_playback()
+	while pb and not o["wait"].is_empty() and pb.can_push_buffer(FRAME):
+		pb.push_buffer(decode(o["wait"].pop_front()))
+	if o["wait"].size() > 12:
+		o["wait"] = o["wait"].slice(-4)
+	if pb and pb.get_skips() > int(o.get("skips", 0)) + 40:
+		o["skips"] = pb.get_skips()
+		p.stop()
+
+
+func _forget(id: int) -> void:
+	if _out.has(id):
+		_out[id]["p"].queue_free()
+		_out.erase(id)
+	talking.erase(id)

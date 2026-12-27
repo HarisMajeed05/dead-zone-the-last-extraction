@@ -1,0 +1,468 @@
+extends Node
+## Data-driven mission runner. Reads Content/Data/missions/*.json, runs on the host, mirrors progress to guests.
+
+signal updated
+
+var def: Dictionary = {}
+var step := -1
+## Live objectives: [{def, done, n, need, text}]
+var live: Array = []
+var side: Array = []
+var view: Array = []
+var running := false
+var finished := false
+var _clock := 0.0
+var _defend_t := 0.0
+var _waves: Array = []
+var _queue: Array = []
+var _qt := 0.0
+var _speak := 0.0
+var _wipe := 0.0
+var _vote_def: Dictionary = {}
+var _poll := 0.0
+
+
+func reset() -> void:
+	def = {}
+	step = -1
+	live = []
+	side = []
+	view = []
+	running = false
+	finished = false
+	_queue = []
+	_waves = []
+	_wipe = 0.0
+	_vote_def = {}
+
+
+func _ready() -> void:
+	Net.vote_finished.connect(_on_vote)
+
+
+func safe() -> bool:
+	return def.get("safe", false)
+
+
+func begin(id: String, at_step := 0) -> void:
+	def = Data.missions[id]
+	running = true
+	finished = false
+	G.ai.ambient_rate = float(def.get("ambient", 0.0))
+	for o: Dictionary in def.get("side", []):
+		side.append({"def": o, "done": Campaign.flag("side_" + o["id"]), "n": 0, "need": int(o.get("count", 1))})
+	if at_step == 0:
+		run(def.get("start", []))
+	else:
+		run(def.get("resume", []))
+	_enter(at_step)
+
+
+func _enter(i: int) -> void:
+	step = i
+	live = []
+	if i >= def["steps"].size():
+		_complete()
+		return
+	var s: Dictionary = def["steps"][i]
+	if s.has("if") and not Campaign.test(s["if"]):
+		_enter(i + 1)
+		return
+	Campaign.state["step"] = i
+	G.advanced(G.main.chapter, i)
+	for o: Dictionary in s["goals"]:
+		live.append({"def": o, "done": false, "n": 0, "need": int(o.get("count", 1))})
+	run(s.get("on_start", []))
+	if s.get("checkpoint", false):
+		checkpoint(s.get("cp", ""))
+	for l: Dictionary in live:
+		_arm(l)
+	_push()
+
+
+func _arm(l: Dictionary) -> void:
+	var o: Dictionary = l["def"]
+	match o["type"]:
+		"defend":
+			_defend_t = float(o["time"])
+			_waves = o.get("waves", []).duplicate(true)
+			_clock = 0.0
+		"vote":
+			_vote_def = o
+			Net.start_vote(o["id"], o["text"], o["options"].map(func(x: Dictionary) -> Dictionary: return {"id": x["id"], "text": x["text"], "hint": x.get("hint", "")}), 600.0)
+		"use":
+			var it: Interactable = G.level.interactables.get(o["id"])
+			if it == null:
+				push_error("Mission %s: no interactable %s" % [def["id"], o["id"]])
+			elif not it.enabled:
+				G.interact.set_enabled.rpc(o["id"], true)
+			elif it.state != 0 and it.kind != "door":
+				_done(l)
+
+
+func _physics_process(delta: float) -> void:
+	if not G.server() or not running or not G.main.playing:
+		return
+	Campaign.state["time"] = float(Campaign.state["time"]) + delta
+	_run_queue(delta)
+	_check_wipe(delta)
+	_poll -= delta
+	if _poll > 0.0:
+		return
+	_poll = 0.2
+	var changed := false
+	for l: Dictionary in live + side:
+		if l["done"]:
+			continue
+		var o: Dictionary = l["def"]
+		match o["type"]:
+			"reach":
+				if _reached(o):
+					_done(l)
+					changed = true
+			"collect":
+				var n: int = mini(int(l["need"]), G.inv.party_count(o["item"]))
+				if n != l["n"]:
+					l["n"] = n
+					changed = true
+				if n >= int(l["need"]):
+					_done(l)
+			"kill":
+				if o.has("group") and G.ai.alive_count(o["group"]) == 0:
+					_done(l)
+					changed = true
+			"escort":
+				var n: Npc = G.npcs.get(o["npc"])
+				if n and G.level.zones[o["zone"]].has_point(n.global_position + Vector3.UP):
+					n.follow = null
+					n.goal = n.global_position
+					_done(l)
+					changed = true
+			"defend":
+				_clock += 0.2
+				for w: Dictionary in _waves.duplicate():
+					if _clock >= float(w["at"]):
+						G.ai.spawn_group(w["group"])
+						_waves.erase(w)
+				l["left"] = maxf(0.0, _defend_t - _clock)
+				if int(l["left"]) != int(l.get("shown", -1)):
+					l["shown"] = int(l["left"])
+					changed = true
+				if _clock >= _defend_t:
+					_done(l)
+			"test":
+				if Campaign.test(o["cond"]):
+					_done(l)
+					changed = true
+	if changed:
+		_push()
+	_advance()
+
+
+func _reached(o: Dictionary) -> bool:
+	if not G.level.zones.has(o["zone"]):
+		push_error("Mission zone missing: " + o["zone"])
+		return true
+	var box: AABB = G.level.zones[o["zone"]]
+	var need_all: bool = o.get("all", false)
+	var any := false
+	for p: Player in G.players.values():
+		if p.dead:
+			continue
+		if box.has_point(p.global_position + Vector3.UP):
+			any = true
+		elif need_all and not p.bot:
+			return false
+	return any
+
+
+func _done(l: Dictionary) -> void:
+	if l["done"]:
+		return
+	l["done"] = true
+	l["n"] = l["need"]
+	var o: Dictionary = l["def"]
+	if side.has(l):
+		if Campaign.grant("side_" + o["id"]):
+			Campaign.set_flag("side_" + o["id"])
+			run(o.get("on_done", []))
+			G.main.toast_all("Optional: %s" % o.get("done_text", o["text"]), "side")
+	else:
+		run(o.get("on_done", []))
+
+
+func _advance() -> void:
+	if live.is_empty() or not live.all(func(l: Dictionary) -> bool: return l["done"]):
+		return
+	var s: Dictionary = def["steps"][step]
+	var cur := step
+	run(s.get("on_done", []))
+	if running and step == cur:
+		_enter(step + 1)
+
+
+func _complete() -> void:
+	if finished:
+		return
+	finished = true
+	running = false
+	run(def.get("on_complete", []))
+	_push()
+	G.main.chapter_done()
+
+
+# --- Signals from other systems -----------------------------------------------------------------
+
+func on_use(id: String, _p: Player) -> void:
+	_match("use", id, "id")
+
+
+func on_talk(npc: String) -> void:
+	_match("talk", npc, "npc")
+
+
+func on_event(what: String, n := 1) -> void:
+	_match("event", what, "event", n)
+
+
+func on_collect(_item: String, _n: int) -> void:
+	_poll = 0.0
+
+
+func on_kill(type: String, _group: String) -> void:
+	for l: Dictionary in live + side:
+		var o: Dictionary = l["def"]
+		if o["type"] == "kill" and not l["done"] and o.has("enemy") and o["enemy"] in [type, "any"]:
+			l["n"] = int(l["n"]) + 1
+			if l["n"] >= l["need"]:
+				_done(l)
+			_push()
+
+
+func _match(type: String, v: String, key: String, n := 1) -> void:
+	var hit := false
+	for l: Dictionary in live + side:
+		var o: Dictionary = l["def"]
+		if o["type"] == type and not l["done"] and (o[key] == v or (o[key] is Array and o[key].has(v)) or (str(o[key]).ends_with("*") and v.begins_with(str(o[key]).trim_suffix("*")))):
+			l["n"] = int(l["n"]) + n
+			hit = true
+			if l["n"] >= l["need"]:
+				_done(l)
+	if hit:
+		_push()
+
+
+func _on_vote(id: String, choice: String) -> void:
+	if not G.server() or not running:
+		return
+	Campaign.set_flag("choice_" + id, choice)
+	for l: Dictionary in live:
+		if l["def"]["type"] == "vote" and l["def"]["id"] == id:
+			for x: Dictionary in l["def"]["options"]:
+				if x["id"] == choice:
+					run(x.get("do", []))
+			_done(l)
+	_vote_def = {}
+	_push()
+
+
+# --- Failure and checkpoints --------------------------------------------------------------------
+
+func on_player_down(p: Player) -> void:
+	G.main.toast_all("%s is down." % p.display_name, "warn")
+
+
+func on_player_dead(p: Player) -> void:
+	G.main.toast_all("%s is gone. They return at the next checkpoint." % p.display_name if G.living().size() > 0 else "%s is gone." % p.display_name, "warn")
+
+
+func _check_wipe(delta: float) -> void:
+	var up := false
+	for p: Player in G.players.values():
+		if p.alive():
+			up = true
+	if up:
+		_wipe = 0.0
+		return
+	_wipe += delta
+	if _wipe > 2.5:
+		_wipe = -100.0
+		G.main.fail()
+
+
+func checkpoint(marker: String) -> void:
+	for p: Player in G.players.values():
+		if p.dead or p.downed:
+			p.revive(60.0)
+			var lead: Array[Player] = G.living()
+			if not lead.is_empty() and lead[0] != p:
+				G.main.teleport(p, lead[0].global_position + Vector3(0.8, 0.1, 0.8))
+	Campaign.state["world"] = {"zone": G.level.zone_id, "it": _plain(G.interact.snapshot()), "marker": marker, "npcs": _npc_state()}
+	Campaign.save()
+
+
+## Interactable state survives JSON, so vectors are flattened.
+func _plain(s: Dictionary) -> Dictionary:
+	var out := {}
+	for id: String in s:
+		if not id.begins_with("drop_") and (int(s[id][0]) != 0 or not s[id][1] or not bool(G.level.interactables[id].get_meta("on0", true))):
+			out[id] = [s[id][0], s[id][1]]
+	return out
+
+
+func _npc_state() -> Dictionary:
+	var out := {}
+	for n: Npc in G.npcs.values():
+		out[n.id] = [n.global_position.x, n.global_position.y, n.global_position.z, n.visible, n.follow != null]
+	return out
+
+
+# --- Events -------------------------------------------------------------------------------------
+
+func run(list: Array) -> void:
+	for e: Dictionary in list:
+		if e.has("if") and not Campaign.test(e["if"]):
+			continue
+		if e["do"] in ["say", "shot"] or e.has("wait"):
+			_queue.append(e)
+		else:
+			_do(e)
+
+
+## Lines and staged events play in order; everything else happens at once.
+func _run_queue(delta: float) -> void:
+	_speak = maxf(0.0, _speak - delta)
+	if _queue.is_empty():
+		_qt = 0.0
+		return
+	_qt += delta
+	var e: Dictionary = _queue[0]
+	if _qt < float(e.get("wait", 0.0)) or (e["do"] == "say" and _speak > 0.0):
+		return
+	_qt = 0.0
+	_queue.pop_front()
+	_do(e)
+	if e["do"] == "say":
+		_speak = say_time(e["text"])
+
+
+static func say_time(t: String) -> float:
+	return 1.1 + t.length() * 0.052
+
+
+func _do(e: Dictionary) -> void:
+	match e["do"]:
+		"say":
+			G.main.say.rpc(e["who"], e["text"], e.get("radio", false))
+		"spawn":
+			G.ai.spawn_group(e["group"])
+		"flag":
+			Campaign.set_flag(e["name"], e.get("value", true))
+		"power":
+			G.interact.power.rpc(e["group"], e.get("on", true))
+		"enable":
+			G.interact.set_enabled.rpc(e["id"], true)
+		"disable":
+			G.interact.set_enabled.rpc(e["id"], false)
+		"open", "unlock", "close":
+			var it: Interactable = G.level.interactables[e["id"]]
+			it.data["unlocked"] = true
+			if e["do"] != "unlock":
+				G.interact.set_state(it, 1 if e["do"] == "open" else 0)
+		"npc":
+			G.main.npc_event.rpc(e)
+		"give":
+			for k: String in e["items"]:
+				var got := false
+				for p: Player in G.players.values():
+					if not got and not p.bot:
+						G.inv.add(p.peer, k, int(e["items"][k]))
+						got = true
+		"weapon":
+			for p: Player in G.players.values():
+				if e.get("force", false) or G.inv.of(p.peer)["weapons"][Data.weapons[e["id"]]["slot"]].is_empty():
+					G.inv.give_weapon(p.peer, e["id"])
+		"stash":
+			for k: String in e["items"]:
+				Campaign.state["stash"][k] = maxi(0, int(Campaign.state["stash"].get(k, 0)) + int(e["items"][k]))
+			Campaign.push_public()
+		"take":
+			G.inv.party_take(e["item"], mini(int(e.get("count", 1)), G.inv.party_count(e["item"])))
+		"rel":
+			Campaign.shift(e["npc"], e["delta"], e.get("mem", ""))
+		"morale":
+			Campaign.state["morale"] = clampi(int(Campaign.state["morale"]) + int(e["value"]), 0, 100)
+			Campaign.push_public()
+		"evidence":
+			Campaign.add_evidence(e["id"])
+		"ambient":
+			G.ai.ambient_rate = float(e["rate"])
+		"noise":
+			G.ai.noise(G.level.points[e["at"]]["pos"], float(e.get("radius", 60.0)), 0, 2.0)
+		"toast":
+			G.main.toast_all(e["text"], e.get("kind", ""))
+		"sound":
+			G.main.sound.rpc(e["id"], G.level.points[e["at"]]["pos"] if e.has("at") else Vector3.ZERO)
+		"music":
+			G.main.music.rpc(e["id"])
+		"shot":
+			var a: Dictionary = G.level.points[e["from"]]
+			var b: Dictionary = G.level.points[e.get("to", e["from"])]
+			G.main.camera_cut.rpc(a["pos"], b["pos"], G.level.points[e["look"]]["pos"], float(e.get("time", 5.0)))
+		"event":
+			on_event(e["event"])
+		"heal":
+			for p: Player in G.players.values():
+				if p.alive():
+					p.heal(100.0)
+					p.exposure = 0.0
+		"ending":
+			Campaign.state["ending"] = e["id"]
+			Campaign.push_public()
+		"level":
+			G.main.level_event.rpc(e["name"])
+		"clear":
+			for en: Enemy in G.enemies.values():
+				if e.get("group", "") in ["", en.group]:
+					G.ai.remove(en)
+		_:
+			push_error("Unknown mission event " + str(e["do"]))
+
+
+# --- View for the HUD and guests ----------------------------------------------------------------
+
+func _push() -> void:
+	var v: Array = []
+	for l: Dictionary in live:
+		v.append(_row(l, false))
+	for l: Dictionary in side:
+		if not l["done"] and Campaign.test(l["def"].get("if", "")) and not l["def"].get("hidden", false):
+			v.append(_row(l, true))
+	_view.rpc(v)
+
+
+func _row(l: Dictionary, opt: bool) -> Dictionary:
+	var o: Dictionary = l["def"]
+	var mark: Variant = null
+	if o.has("mark") and G.level.points.has(o["mark"]):
+		mark = G.level.points[o["mark"]]["pos"]
+	elif o["type"] in ["reach", "escort"] and G.level.zones.has(o["zone"]):
+		mark = G.level.zones[o["zone"]].get_center()
+	elif o["type"] == "use" and G.level.interactables.has(o["id"]):
+		mark = G.level.interactables[o["id"]].global_position
+	elif o["type"] == "talk" and G.npcs.has(o["npc"]):
+		mark = "npc:" + o["npc"]
+	return {"text": o["text"], "done": l["done"], "n": l["n"], "need": l["need"], "left": l.get("left", -1.0), "opt": opt, "mark": mark, "hint": o.get("hint", "")}
+
+
+@rpc("authority", "call_local", "reliable")
+func _view(v: Array) -> void:
+	view = v
+	updated.emit()
+
+
+func resend(peer: int) -> void:
+	var v := view
+	_view.rpc_id(peer, v)
+	if not _vote_def.is_empty():
+		Net._vote_state.rpc_id(peer, Net.current_vote())

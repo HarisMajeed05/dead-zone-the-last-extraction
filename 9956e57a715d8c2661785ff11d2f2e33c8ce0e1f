@@ -1,0 +1,158 @@
+{
+ "pr_register": {
+  "title": "Guest Register",
+  "source": "Pine Ridge Motor Lodge, front desk",
+  "text": "Oct 8   Mr. and Mrs. Halvorsen   Rm 4   paid cash\nOct 9   No. 61   Rm 2   county voucher\nOct 9   No. 62   Rm 2   county voucher\nOct 9   No. 70   Rm 5   county voucher\nOct 9   No. 71, 72, 73   Rm 6   county voucher\n\nThey asked me to put down the numbers and not the names. The man said the names were on a different list. I said well whose list and he said ma'am it's fine.\n\nBus came for them 4 a.m. It turned north.",
+  "style": "typed"
+ },
+ "pr_order": {
+  "title": "Road Closure Order 9-C",
+  "source": "County Sheriff's Department, carbon copy",
+  "text": "Effective 1800 hours 9 October, the Pine Ridge pass and all roads north of Greywood township are closed to outbound civil traffic by request of the Meridian liaison.\n\nDeputies will turn vehicles back without discussion. Buses bearing a green placard are exempt and are not to be stopped, searched or delayed.\n\nAuthorised: J. Reed, Deputy",
+  "style": "typed"
+ },
+ "pr_trucker": {
+  "title": "Cab Notebook",
+  "source": "Found in a rig on Pine Ridge Road",
+  "text": "Turned back twice at the pass. Third time I just parked.\n\nFella in the next truck got out to argue, and he was coughing that grey stuff, and one of the deputies says his name to him. Just his name. Dale. Dale. And he didn't look round.\n\nThey have some test about it. If you don't look round.\n\nIt's 2 am and I keep saying my own name out loud.",
+  "style": "hand"
+ },
+ "gw_evac": {
+  "title": "Evacuation B, Tally Sheet",
+  "source": "County clipboard, Main Street checkpoint",
+  "text": "BUS 1   1 to 58   departed 0410\nBUS 2   59 to 116   departed 0425\nBUS 3   117 to 171   departed 0440\nBUS 4   172 to 214   departed 0455\nBUS 5   did not arrive\nBUS 6   did not arrive\n\nTold remaining queue (approx. 600) to go home and wait for their number. Told them it would be read on the radio.\n\nNo further numbers issued. Liaison says that is sufficient.",
+  "style": "typed"
+ },
+ "gw_diner": {
+  "title": "Order Pad",
+  "source": "Rosie's Diner",
+  "text": "2 eggs, wheat toast\n1 short stack\n4 coffee\n\nThey left without eating. I put the plates in the warmer. I know it's silly. You think, well, they'll be back for it.\n\nIf you're reading this, the pie's good until Friday. Take it. Leave the plates.",
+  "style": "hand"
+ },
+ "gw_pharmacist": {
+  "title": "Dispensary Memo",
+  "source": "Greywood Pharmacy, counter drawer",
+  "text": "To all staff: we are out of the antifungals and I am told no more are coming.\n\nMeridian's people bought the entire county's stock on 26 September. That is two days BEFORE the first case. I have the invoice. I have made copies of the invoice.\n\nPlease do not tell customers this until I have spoken to somebody. I do not yet know who somebody is.",
+  "style": "typed"
+ },
+ "gw_radio": {
+  "title": "Dispatch Tape 40",
+  "source": "Sheriff substation, transcribed",
+  "text": "UNIT 6: Got a green placard bus stopped at the north gate. Folks are banging on the windows, over.\nDISPATCH: Copy, Six. Liaison says proceed.\nUNIT 6: They're banging on the inside, Carol.\nDISPATCH: Copy. Jonah? You there? Can you talk to him?\nREED: Six, it's a hospital transfer. They're scared. Let it through.\nUNIT 6: Copy.",
+  "style": "typed"
+ },
+ "gw_house": {
+  "title": "Note on a Refrigerator",
+  "source": "14 Alder Street",
+  "text": "Sweetheart,\n\nWe're number 233. Mum says it'll be tomorrow. If you get here first the key is where the frog was.\n\nDon't go to the bus without us. If they say it's only you, say no. Promise me. Say no and be rude about it.",
+  "style": "hand"
+ },
+ "sh_watch": {
+  "title": "Night Log",
+  "source": "Greywood School, kitchen gate",
+  "text": "15 Oct   0200   gate secure   T. Arriaga\n15 Oct   0400   gate secure   B. Lyle\n16 Oct   0200   gate secure   T.A. (sat down for a minute)\n16 Oct   0400   gate secure   B. Lyle\n17 Oct   0200   gate secure   B. Lyle\n17 Oct   0400   gate secure   B. Lyle\n17 Oct   0600   gate open. Lyle's coat on the hook. Lyle not in it.",
+  "style": "typed"
+ },
+ "sh_kids": {
+  "title": "Class Assignment",
+  "source": "Room 6, wall display",
+  "text": "What I Will Do When It Is Over, by Class 3\n\nI will go swimming.\nI will have my own room again but maybe leave the door open.\nI will find Biscuit. He is orange.\nI will ask the man on the radio why he says the same thing.\nI will be ten.",
+  "style": "hand"
+ },
+ "ml_ledger": {
+  "title": "Towing Ledger",
+  "source": "Foreman's office, Riverside Mill",
+  "text": "12 Oct   2 persons   talking   80 L\n14 Oct   1 person   talking   40 L\n14 Oct   1 person   not talking   returned, no payment\n15 Oct   2 persons   talking   80 L\n17 Oct   3 persons   talking   120 L\n\nBuyer: S. Wren, by radio. Collects at north gate. Very polite. Asked me to make sure they were warm.",
+  "style": "typed"
+ },
+ "ml_whistle": {
+  "title": "Meridian Technical Sheet 14",
+  "source": "Taped inside the whistle control box",
+  "text": "AUDITORY RECRUITMENT\n\nHosts in stage three orient to sustained tones between 190 and 200 Hz. A steam whistle, truck horn or public address system is adequate.\n\nRecommended use: draw hosts AWAY from collection routes. One sounding per hour.\n\nDo not use within 2 km of the annex.",
+  "style": "typed"
+ },
+ "ml_cage": {
+  "title": "Scratched into a Board",
+  "source": "Holding cage, Riverside Mill",
+  "text": "OWEN WALSH\nD. PELL\nMARIE ANNE COSTA\nMARIE ANNES BABY (NOT YET NAMED)\nJ. TRAN\nLYLE   he let us out   he came back for the baby   they took him first",
+  "style": "hand"
+ },
+ "hs_chain": {
+  "title": "Incident Report, Unfinished",
+  "source": "County Hospital, security desk",
+  "text": "2140   Two county vehicles at main entrance. Officers chaining doors from OUTSIDE.\n2144   Spoke through glass. Officer shows order. It is a road closure order. I said this is not a road.\n2150   Officer in tears. Continues chaining.\n2215   ER full. Nurse Vance is asking me for bolt cutters.\n2230   Nurse Vance has got the pharmacy window out and is passing people through it.\n2300   39 out so far. She has gone back in",
+  "style": "typed"
+ },
+ "hs_protocol": {
+  "title": "Treatment Protocol, Cohort B",
+  "source": "Medical records, pages 1 to 9",
+  "text": "SUMMARY. Convalescent plasma concentrate, single infusion.\n\nAdministered within 72 hours of exposure: full recovery in 47 of 52 patients.\nAdministered after 72 hours: no effect in any patient.\n\nSide effects: mild. Cost per dose: see page 10.\n\n(Page 10 has been removed. The staple has been put back carefully.)",
+  "style": "typed"
+ },
+ "hs_page10": {
+  "title": "Page 10",
+  "source": "Found folded inside a ward Bible",
+  "text": "SOURCE MATERIAL. Active antibody is produced only by hosts in late stage two, for a period of roughly nine days.\n\nOne host yields eleven infusions. Collection is terminal.\n\nHosts in this stage retain hearing. Forty percent respond to their own name. Staff are asked not to use names on the ward.\n\nApproved: S. Wren. Objection noted: I. Okafor. Objection noted: I. Okafor. Objection noted: I. Okafor.",
+  "style": "typed"
+ },
+ "hs_gil": {
+  "title": "Ward Notes",
+  "source": "Second ward, in biro",
+  "text": "Mrs. Abernathy took some water. Mr. Finch asked for the window open so I opened it a bit.\n\nDay 9. Nobody came at shift change again so I did shift change with myself. I said, how were they, Gil, and I said, they were good, Gil, you go home.\n\nI did not go home.",
+  "style": "hand"
+ },
+ "bp_log": {
+  "title": "Relay Maintenance Log",
+  "source": "Black Pine Ranger Station",
+  "text": "9 Oct   Meridian tech on site. Asked me to load a loop tape. Asked me to wipe the master.\n9 Oct   Told him I had wiped the master.\n10 Oct   Loop is 19 seconds. Master was 60. I can hear the splice. It's between two breaths, but they aren't the same breath.\n11 Oct   Different voice on the front of it. That's his. The rest is hers.\n17 Oct   Relay down. Good.",
+  "style": "typed"
+ },
+ "bp_cabin": {
+  "title": "Letter in a Coffee Can",
+  "source": "Logging camp bunkhouse",
+  "text": "June,\n\nI've got it. I know because Pete said my name and I heard it but it took me a while to want to turn round.\n\nI've walked up to the far cut where the view is. Don't come and look. Keep the radio on, I can still hear it from there, and I like when you do the weather.\n\nYour brother, always. Even after.",
+  "style": "hand"
+ },
+ "bp_reel": {
+  "title": "Reel, Complete Transcript",
+  "source": "Dr. Ines Okafor, 9 October, 04:58",
+  "text": "The protocol is viable, at a cost we had no right to pay. I am recording this because he will not let me send it.\n\nBring the samples back. All of them. They do not belong to us.\n\nAnd do not approach the north gate. They are still taking people in. They are calling it an evacuation.\n\nIf you had a number, and it was under two hundred and fourteen, I am so sorry. I tried to learn your names.",
+  "style": "typed"
+ },
+ "md_bus": {
+  "title": "Bus Driver's Statement",
+  "source": "Glovebox, Evacuation Bus 3",
+  "text": "They told us hospital transfer. I drove 55 people up here singing. There was a lady leading it.\n\nMan at the gate counted them and said thank you, that's a full cohort. I said a full what.\n\nI have asked for my bus back and been told to wait in the canteen. There's no one else in the canteen.",
+  "style": "hand"
+ },
+ "md_assay": {
+  "title": "Assay Notes, N. Park",
+  "source": "Laboratory 2",
+  "text": "Batch 31 potency excellent. Batch 32 excellent.\n\nQuery to ward: donor IDs appear to be sequential and match no hospital numbering I know. Are these volunteers?\n\nReply from Dr. Wren: Your precision is a credit to you. Please confine it to the plasma.\n\nBatch 33 excellent.",
+  "style": "typed"
+ },
+ "md_donors": {
+  "title": "Donor Register",
+  "source": "Donor ward, Meridian Annex",
+  "text": "1 through 214, in a neat hand. Beside each number, a date and the figure 11.\n\nSomebody else has gone through in pencil and written names. They got as far as 131.\n\n88   Teo Marsh, 17\n89   Lucille Marsh\n90   Mr. Marsh would not say his first name but he held the door for everyone\n\nThe pencil stops in the middle of a word.",
+  "style": "typed"
+ },
+ "md_wren": {
+  "title": "Private Memorandum",
+  "source": "Office of the Director",
+  "text": "There are nine hundred thousand people downwind of this county.\n\nI have done the arithmetic every night, honestly, with the lamp on. It has never once come out differently. Two hundred and fourteen against nine hundred thousand.\n\nInes says that is not a sum, it is an alibi.\n\nI cut her message because she was right, and because if she were heard, no one would ever bring the samples back.",
+  "style": "typed"
+ },
+ "md_okafor": {
+  "title": "Resignation, Undelivered",
+  "source": "Under a keyboard, Donor ward",
+  "text": "Silas,\n\nYou keep saying we. I would like you to go down to the ward by yourself and say I.\n\nI am going to sit with number 132, whose name is Agnes. After that you know where to find me. I had my exposure on Tuesday. I have about nine good days, which I believe is the figure we use.\n\nInes",
+  "style": "typed"
+ },
+ "ld_list": {
+  "title": "The Shelter List",
+  "source": "Ruth Calder's clipboard",
+  "text": "Forty-one, when we started counting.\nMinus six.\nPlus four strangers.\nPlus whoever they bring back.\n\nUnder it, in different pens, forty people have written their own names. Not one of them used a number.",
+  "style": "hand"
+ }
+}
