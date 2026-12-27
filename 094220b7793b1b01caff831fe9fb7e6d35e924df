@@ -1,0 +1,197 @@
+extends Node
+## Turns keyboard, mouse, controller and touch into commands for the local survivor.
+
+var pad := false
+var look := Vector2.ZERO
+## Filled by the touch layer.
+var touch := {"move": Vector2.ZERO, "sprint": false, "fire": false, "aim": false, "interact": false}
+var _tap: Dictionary = {}
+var _crouch := false
+var _aim := false
+var _sprint := false
+var _interact_was := false
+var _heal_t := 0.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+
+
+## One-frame press from a touch button.
+func tap(action: String) -> void:
+	_tap[action] = true
+
+
+func _pressed(a: String) -> bool:
+	return Input.is_action_just_pressed(a) or _tap.has(a)
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.4):
+		pad = true
+	elif e is InputEventMouseMotion or e is InputEventKey:
+		pad = false
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		look += e.screen_relative * 0.0022
+
+
+func _process(delta: float) -> void:
+	var p := G.local
+	if p == null or not is_instance_valid(p) or not G.main.playing:
+		look = Vector2.ZERO
+		_tap.clear()
+		return
+	var c := p.cmd
+	if G.main.has_meta("bot"):
+		look = Vector2.ZERO
+		_tap.clear()
+		return
+	if G.ui.blocks_input():
+		look = Vector2.ZERO
+		_tap.clear()
+		c["move"] = Vector2.ZERO
+		c["sprint"] = false
+		c["fire"] = false
+		c["fire_tap"] = false
+		c["aim"] = false
+		c["dodge"] = false
+		G.interact.drive(p, false, false, delta)
+		p.drive_weapon(delta)
+		return
+	_look(p, delta)
+	var m := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if touch["move"] != Vector2.ZERO:
+		m = touch["move"]
+	c["move"] = m
+	if Settings.getv("controls", "toggle_sprint"):
+		if _pressed("sprint"):
+			_sprint = not _sprint
+		if m.length() < 0.2:
+			_sprint = false
+		c["sprint"] = _sprint
+	else:
+		c["sprint"] = Input.is_action_pressed("sprint") or touch["sprint"]
+	if Settings.getv("controls", "toggle_crouch") or pad or Settings.touch_enabled():
+		if _pressed("crouch"):
+			_crouch = not _crouch
+		if c["sprint"] and m.y < -0.3:
+			_crouch = false
+		c["crouch"] = _crouch
+	else:
+		c["crouch"] = Input.is_action_pressed("crouch")
+	if Settings.getv("controls", "toggle_aim"):
+		if _pressed("aim"):
+			_aim = not _aim
+		c["aim"] = _aim or touch["aim"]
+	else:
+		c["aim"] = Input.is_action_pressed("aim") or touch["aim"]
+	c["fire"] = Input.is_action_pressed("fire") or touch["fire"]
+	c["fire_tap"] = c["fire_tap"] or Input.is_action_just_pressed("fire") or _tap.has("fire")
+	if _pressed("dodge"):
+		c["dodge"] = true
+		_clear_dodge.call_deferred(c)
+	p.drive_weapon(delta)
+	var use: bool = Input.is_action_pressed("interact") or touch["interact"]
+	G.interact.drive(p, use, use and not _interact_was, delta)
+	_interact_was = use
+	if p.alive():
+		_actions(p)
+	_heal_t = maxf(0.0, _heal_t - delta)
+	if _pressed("inventory"):
+		G.ui.open_bag()
+	elif _pressed("journal"):
+		G.ui.open_journal()
+	elif _pressed("chat") and Net.mode != Net.Mode.SOLO:
+		G.ui.open_chat()
+	if _pressed("ping"):
+		var h := G.ray(p.eye(), G.main.cam.global_position - G.main.cam.global_basis.z * 80.0, 69)
+		G.main.ping(h.get("position", p.global_position + p.aim_dir() * 20.0))
+	_tap.clear()
+
+
+func _clear_dodge(c: Dictionary) -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	c["dodge"] = false
+
+
+func _actions(p: Player) -> void:
+	if _pressed("weapon_1"):
+		p.equip("primary")
+	elif _pressed("weapon_2"):
+		p.equip("sidearm")
+	elif _pressed("weapon_3"):
+		p.equip("melee")
+	elif _pressed("weapon_next"):
+		var have: Array = ["primary", "sidearm", "melee"].filter(func(s: String) -> bool: return not p.inv()["weapons"][s].is_empty())
+		if not have.is_empty():
+			p.equip(have[(have.find(p.weapon_slot) + 1) % have.size()])
+	if _pressed("reload"):
+		p.start_reload()
+	if _pressed("shoulder"):
+		p.shoulder = -p.shoulder
+	if _pressed("flashlight"):
+		p.light_on = not p.light_on and p.battery > 0.0
+		Sfx.play_at("switch", p.eye(), -8.0)
+	if _pressed("shove"):
+		G.combat.shove(p)
+	if _pressed("melee"):
+		if p.weapon_slot != "melee" and not p.inv()["weapons"]["melee"].is_empty():
+			p.equip("melee")
+		G.combat.swing(p, false)
+	if _pressed("throw"):
+		G.combat.throw(p, p.inv().get("throw", "bottle"))
+	if _pressed("throw_next"):
+		var ids: Array = Data.items.keys().filter(func(k: String) -> bool: return Data.items[k]["cat"] == "throwable" and G.inv.count(p.peer, k) > 0)
+		if not ids.is_empty():
+			G.inv.manage("throw", 0, ids[(ids.find(p.inv().get("throw", "")) + 1) % ids.size()])
+	if _pressed("heal") and _heal_t <= 0.0:
+		var id := "bandage" if G.inv.count(p.peer, "bandage") > 0 else "medkit"
+		if p.hp < 45.0 and G.inv.count(p.peer, "medkit") > 0:
+			id = "medkit"
+		if G.inv.count(p.peer, id) > 0:
+			_heal_t = 1.2
+			G.inv.use(p.peer, id)
+		else:
+			G.ui.toast("No bandages or medkits", "warn")
+
+
+func _look(p: Player, delta: float) -> void:
+	var sens: float = Settings.getv("controls", "sensitivity")
+	if p.aiming:
+		sens *= float(Settings.getv("controls", "aim_sensitivity")) * G.main.cam.fov / 60.0
+	var d := look * sens
+	look = Vector2.ZERO
+	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if stick.length() > 0.05:
+		d += stick * stick.length() * delta * 3.0 * sens
+	if Settings.getv("controls", "invert_y"):
+		d.y = -d.y
+	if (pad or Settings.touch_enabled()) and int(Settings.getv("controls", "aim_assist")) > 0 and p.aiming:
+		d = _assist(p, d, delta)
+	p.yaw = wrapf(p.yaw - d.x, -PI, PI)
+	p.pitch = clampf(p.pitch - d.y, -1.3, 1.25)
+
+
+## Slows the reticle near a target and nudges it gently. Never used with a mouse.
+func _assist(p: Player, d: Vector2, delta: float) -> Vector2:
+	var strong := int(Settings.getv("controls", "aim_assist")) == 2
+	var from: Vector3 = G.main.cam.global_position
+	var best: Enemy = null
+	var ang := 0.14 if strong else 0.09
+	for e: Enemy in G.enemies.values():
+		if e.dead:
+			continue
+		var to := e.global_position + Vector3.UP * 1.25 - from
+		if to.length() > 32.0:
+			continue
+		var a: float = (-G.main.cam.global_basis.z).angle_to(to)
+		if a < ang and G.ray(from, from + to, 65).is_empty():
+			ang = a
+			best = e
+	if best == null:
+		return d
+	var l := Basis(Vector3.UP, -p.yaw) * (best.global_position + Vector3.UP * 1.25 - from)
+	var ex := atan2(l.x, -l.z)
+	var ey := -(atan2(l.y, Vector2(l.x, l.z).length()) - p.pitch)
+	return d * (0.45 if strong else 0.62) + Vector2(ex, ey) * delta * (4.5 if strong else 2.2)

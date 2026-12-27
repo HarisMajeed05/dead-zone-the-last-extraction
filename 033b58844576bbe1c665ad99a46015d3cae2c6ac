@@ -1,0 +1,94 @@
+extends Node
+## Multi-process co-op check. --test=net --role=host|client --id=1.. --port= --count=3 [--late=1] [--drop=1]
+## Everyone prints a digest of shared state at the end; the runner compares them.
+
+var a := {}
+var t := 0.0
+var phase := 0
+var p_t := 0.0
+
+
+func _ready() -> void:
+	for s in OS.get_cmdline_user_args():
+		if s.contains("="):
+			a[s.trim_prefix("--").get_slice("=", 0)] = s.get_slice("=", 1)
+	G.main.set_meta("bot", true)
+	G.main.god = true
+	Net.my_token = ("test" + String(a.get("id", "1"))).md5_text()
+	Net.session_failed.connect(func(r: String) -> void: print("NETFAIL ", r))
+	Net.session_closed.connect(func(r: String) -> void: print("NETCLOSED ", r))
+	if a["role"] == "host":
+		Campaign.new_game("survivor", "mara", "")
+		Campaign.slot = "nettest"
+		print("HOST ", Net.host("mara", "survivor", int(a["port"])))
+	else:
+		await get_tree().create_timer(16.0 if a.has("late") else 1.0 + int(a["id"]) * 0.4).timeout
+		_join()
+
+
+func _join() -> void:
+	print("JOIN ", Net.join("127.0.0.1:" + a["port"], ["mara", "eli", "jonah", "nadia"][int(a["id"]) - 1]))
+
+
+func _physics_process(delta: float) -> void:
+	t += delta
+	if a["role"] == "host" and phase == 0:
+		if Net.players.size() >= int(a["count"]):
+			phase = 1
+			print("LOBBY ", Net.players.size(), " chars ", Net.players.values().map(func(q: Dictionary) -> String: return q["char"]))
+			G.main.start_chapter(1)
+	if not G.main.playing or G.local == null:
+		return
+	p_t += delta
+	var p := G.local
+	var c := p.cmd
+	# Walk in a slow circle, firing now and then.
+	c["move"] = Vector2(0, -1) if p_t < 16.0 else Vector2.ZERO
+	p.yaw += delta * 0.5 * (1.0 if int(a["id"]) % 2 else -1.0)
+	c["fire_tap"] = fmod(p_t, 1.5) < delta and p_t < 16.0
+	p.drive_weapon(delta)
+	if a.has("drop") and p_t > 5.0 and phase == 0:
+		phase = 2
+		print("DROP")
+		Net.close("test")
+		await get_tree().create_timer(3.0).timeout
+		p_t = 0.0
+		_join()
+		return
+	if a["role"] == "host":
+		if phase == 1 and p_t > 6.0:
+			phase = 2
+			G.interact.use_as(p, G.level.interactables["market_front"])
+			G.interact.use_as(p, G.level.interactables["food_2"])
+			Campaign.set_flag("net_flag")
+			Campaign.add_evidence("gw_diner", 1)
+		if phase == 2 and p_t > 17.0:
+			phase = 3
+			Net.start_vote("t", "Test", [{"id": "a", "text": "A", "hint": ""}, {"id": "b", "text": "B", "hint": ""}], 6.0)
+		if phase == 3 and p_t > 26.0:
+			phase = 4
+			_digest.rpc()
+	if not Net.current_vote().is_empty() and not has_meta("voted"):
+		set_meta("voted", true)
+		Net.cast_vote("b")
+
+
+@rpc("authority", "call_local", "reliable")
+func _digest() -> void:
+	await get_tree().create_timer(1.5).timeout
+	var pos: Array = []
+	var ids := G.players.keys()
+	ids.sort()
+	for i: int in ids:
+		pos.append("%s@%.1f,%.1f" % [G.players[i].char_id, G.players[i].global_position.x, G.players[i].global_position.z])
+	var st := 0
+	for k: String in G.level.interactables:
+		st = hash([st, k, G.level.interactables[k].state, G.level.interactables[k].enabled])
+	print("DIGEST world=%d goals=%s flag=%s ev=%d choice=%s" % [st, str(G.mission.view().hash()) if G.mission.has_method("view") else "?", Campaign.flag("net_flag"), Campaign.state["evidence"].size(), Campaign.state.get("choices", {}).get("t", "?")])
+	print("PLAYERS ", pos, " enemies ", G.enemies.size())
+	print("PING ", Net.players.get(multiplayer.get_unique_id(), {}).get("ping", -1), " sent %d recv %d kB" % [Net.bytes_sent / 1024, Net.bytes_recv / 1024])
+	await get_tree().create_timer(1.5).timeout
+	if a["role"] == "host":
+		SaveSystem.remove("nettest")
+		await get_tree().create_timer(1.0).timeout
+	get_tree().quit()
