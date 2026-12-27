@@ -1,0 +1,83 @@
+class_name SaveSystem
+## Versioned campaign saves with checksum, rolling backup and migration.
+
+const VERSION := 3
+const DIR := "user://saves/"
+
+
+static func path(slot: String) -> String:
+	return DIR + slot.validate_filename() + ".json"
+
+
+static func write(slot: String, campaign: Dictionary) -> bool:
+	DirAccess.make_dir_recursive_absolute(DIR)
+	var body := JSON.stringify(campaign)
+	var doc := {"version": VERSION, "saved_at": int(Time.get_unix_time_from_system()), "sum": body.sha256_text(), "body": body}
+	var p := path(slot)
+	var f := FileAccess.open(p + ".tmp", FileAccess.WRITE)
+	if f == null:
+		push_error("Save failed: %s" % error_string(FileAccess.get_open_error()))
+		return false
+	f.store_string(JSON.stringify(doc))
+	f.close()
+	if read_file(p + ".tmp").is_empty():
+		return false
+	if not read_file(p).is_empty():
+		DirAccess.copy_absolute(p, p + ".bak")
+	return DirAccess.rename_absolute(p + ".tmp", p) == OK
+
+
+## Returns {} when neither the save nor its backup can be used.
+static func read(slot: String) -> Dictionary:
+	var c := read_file(path(slot))
+	if c.is_empty() and FileAccess.file_exists(path(slot) + ".bak"):
+		push_warning("Save %s is damaged, restoring its backup" % slot)
+		c = read_file(path(slot) + ".bak")
+	return c
+
+
+static func read_file(p: String) -> Dictionary:
+	if not FileAccess.file_exists(p):
+		return {}
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(p)) != OK or not json.data is Dictionary:
+		return {}
+	var doc: Dictionary = json.data
+	var body: String = doc.get("body", "")
+	if body.sha256_text() != doc.get("sum", ""):
+		return {}
+	if int(doc.get("version", 0)) > VERSION or json.parse(body) != OK or not json.data is Dictionary:
+		return {}
+	return migrate(json.data, int(doc.get("version", 0)))
+
+
+static func migrate(c: Dictionary, from: int) -> Dictionary:
+	if from < 2:
+		c["evidence"] = c.get("evidence", [])
+		c["granted"] = c.get("granted", {})
+	if from < 3:
+		for id: String in c.get("npcs", {}):
+			var n: Dictionary = c["npcs"][id]
+			if n.has("reputation"):
+				n["trust"] = n["reputation"]
+				n.erase("reputation")
+	return c
+
+
+static func slots() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not DirAccess.dir_exists_absolute(DIR):
+		return out
+	for f in DirAccess.get_files_at(DIR):
+		if f.ends_with(".json"):
+			var c := read(f.get_basename())
+			if not c.is_empty():
+				out.append({"slot": f.get_basename(), "chapter": int(c.get("chapter", 0)), "difficulty": c.get("difficulty", "survivor"), "time": float(c.get("time", 0.0)), "saved_at": FileAccess.get_modified_time(DIR + f)})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["saved_at"] > b["saved_at"])
+	return out
+
+
+static func remove(slot: String) -> void:
+	for suffix: String in ["", ".bak", ".tmp"]:
+		if FileAccess.file_exists(path(slot) + suffix):
+			DirAccess.remove_absolute(path(slot) + suffix)

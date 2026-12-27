@@ -1,0 +1,54 @@
+# Technical decisions
+
+## TD-01 Engine: Godot 4.7.2 instead of Unreal Engine 5
+The GDD recommends Unreal 5. It could not be used for this build: UE5 was not installed, and both the
+launcher and the GitHub source need the owner to sign in to an Epic account. Godot 4.7.2 is a native
+engine with Vulkan rendering, SDFGI, volumetric fog, SSR, FSR2 upscaling, ENet networking, and Windows
+and Android export. Module names, stable IDs, data tables and network rules follow the GDD so a later
+Unreal port can reuse the design and content.
+
+| GDD (Unreal) | This build (Godot) |
+|---|---|
+| Lumen | SDFGI + SSIL + SSAO |
+| Virtual shadow maps | Cascaded directional shadows + omni/spot atlas |
+| DLSS / TSR | FSR2 and TAA |
+| Behavior Trees / StateTree | GDScript state machines (deterministic, server only) |
+| Listen server + EOS | ENet listen server, direct IP / LAN invite code |
+| Data Assets / Tables | JSON tables in `Content/Data` |
+| MetaHuman | MPFB2 / MakeHuman characters |
+| Mobile Forward | Godot Mobile renderer profile |
+
+## TD-02 Networking
+Listen server. The host owns damage, inventory, missions, NPC memory and rewards. Clients predict only
+their own movement and cosmetic effects.
+
+## TD-03 Playable cast
+Mara, Eli, Jonah and Nadia are selectable avatars with small role perks. Unselected ones appear as NPCs
+and companions.
+
+## TD-04 AI
+Four separate things are called AI here. Only the last one is a language model.
+
+1. **Infected and companions.** Deterministic state machines on the host: sight, hearing, last known position, search, other
+   ways in, orders for the companion. Routes come from a navigation mesh baked when the level loads. Doors that the story
+   opens are left out of it until they open.
+2. **Director and learner** (`ai.gd`, `learn.gd`). The director builds tension, lets it peak, then lets go. The learner keeps
+   running averages of how this group plays and picks among authored encounters with a contextual bandit, inside fixed
+   limits. `Tests/learntest.gd` measures it with two simulated players over 60 fights: the distance from the intended
+   tension falls by about a third for a strong player and by more than half for a new one. It writes one file,
+   `user://learner.json`, which can be switched off or cleared in Settings.
+3. **Survivors' memory** (`social.gd`). Compact facts per person, rumours, grudges, errands and meetings.
+4. **Local language model** (`mind.gd`, `ai_talk.gd`). llama.cpp runs beside the game on 127.0.0.1 with a random key.
+   It answers only questions that have no written line, and may phrase small talk and introductions. It never chooses
+   targets, damage, routes, missions or endings. Replies are length-limited, filtered and rate-limited. Without the `ai`
+   folder, on Android, with under about 11 GB of memory, or when it is slow, the written and recorded lines are used.
+
+The game cannot change its own code or invent new art. "Improves over time" means item 2 and item 3.
+
+## TD-05 Asset policy
+CC0 preferred, CC-BY allowed with credit. Every source is listed in `ASSET_REGISTER.md`.
+
+## TD-06 The endless road
+After the story, or from the title screen, stages are assembled from authored themes, jobs and layouts with a seed. Danger
+climbs without a ceiling. Every fourth stage is a camp. Eight running stories (`road_tales.gd`) end each stage on an open
+question and are answered at the next camp.

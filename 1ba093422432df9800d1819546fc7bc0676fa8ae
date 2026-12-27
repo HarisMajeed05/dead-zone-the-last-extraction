@@ -1,6 +1,0 @@
-{
- "mara":{"name":"Mara Vance","role":"Field medic","model":"mara","voice":"f1","perk":"triage","perk_name":"Triage","perk_desc":"Heals and revives 35% faster. Bandages restore 10 more health.","bio":"Former emergency nurse. Worked the Greywood ER until the doors were chained from the outside."},
- "eli":{"name":"Eli Mercer","role":"Mechanic","model":"eli","voice":"m1","perk":"tinkerer","perk_name":"Tinkerer","perk_desc":"Operates machinery 40% faster. Crafting has a one in four chance to refund an ingredient.","bio":"Mechanic and radio hobbyist. Heard the Meridian transmission before anyone believed it."},
- "jonah":{"name":"Jonah Reed","role":"Former deputy","model":"jonah","voice":"m2","perk":"steady","perk_name":"Steady Hands","perk_desc":"25% less recoil and spread. Starts missions with extra pistol rounds.","bio":"Greywood County deputy. Signed the order that closed the north road."},
- "nadia":{"name":"Nadia Park","role":"Research technician","model":"nadia","voice":"f2","perk":"analyst","perk_name":"Analyst","perk_desc":"Exposure builds 40% slower. Nearby evidence and supplies are easier to spot.","bio":"Meridian lab technician. Knows more about the north gate than she has said."}
-}
