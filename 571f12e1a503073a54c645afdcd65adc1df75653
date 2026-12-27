@@ -1,0 +1,1993 @@
+{
+ "walt": {
+  "start": [
+   {
+    "if": "flag:walt_joined",
+    "goto": "gone"
+   },
+   {
+    "if": "flag:walt_talked",
+    "goto": "again"
+   },
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "We're closed. Sorry. Force of habit. Are you... would you say something, please? Anything. So I know.",
+    "choices": [
+     {
+      "text": "My name's fine and so am I. Are you alone here?",
+      "goto": "alone",
+      "rel": {
+       "trust": 10,
+       "fear": -10
+      }
+     },
+     {
+      "text": "We need food. What have you got?",
+      "goto": "food",
+      "rel": {
+       "trust": -4
+      }
+     },
+     {
+      "text": "Lower your voice. They're right outside.",
+      "goto": "quiet",
+      "rel": {
+       "fear": 5,
+       "respect": 5
+      }
+     }
+    ]
+   },
+   "alone": {
+    "text": "Since the buses. My number was 215. They read out 214, and the man folded his chair up. I thought, well, somebody has to lock up.",
+    "choices": [
+     {
+      "text": "There were supposed to be more buses.",
+      "goto": "buses"
+     },
+     {
+      "text": "Come with us. There's a shelter.",
+      "goto": "invite"
+     }
+    ]
+   },
+   "food": {
+    "text": "Take it. Take what you like, it's all been paid for by somebody. I keep a list. I don't know who I'm keeping it for.",
+    "choices": [
+     {
+      "text": "Come with us, Walt.",
+      "goto": "invite"
+     },
+     {
+      "text": "We'll leave you some.",
+      "goto": "left",
+      "rel": {
+       "trust": 10,
+       "affinity": 8
+      },
+      "mem": "left"
+     }
+    ]
+   },
+   "quiet": {
+    "text": "They come by at four. Mrs. Doyle and the Pruitt boy. They still stop at the crossing, you know. They still wait for the light.",
+    "choices": [
+     {
+      "text": "That isn't them any more.",
+      "goto": "alone",
+      "rel": {
+       "respect": 4
+      }
+     },
+     {
+      "text": "Come with us, before four.",
+      "goto": "invite"
+     }
+    ]
+   },
+   "buses": {
+    "text": "They all turned left at the lights. North. The hospital's south. I said that to the man, and he said, sir, it's fine. People keep saying it's fine.",
+    "choices": [
+     {
+      "text": "Come with us. Somebody should hear that.",
+      "goto": "invite"
+     }
+    ]
+   },
+   "invite": {
+    "text": "I'd slow you down. And if my number comes up and I'm not here...",
+    "choices": [
+     {
+      "text": "Nobody's reading numbers any more. The school has forty people and no shopkeeper.",
+      "goto": "yes",
+      "rel": {
+       "trust": 12,
+       "affinity": 8
+      },
+      "mem": "invited"
+     },
+     {
+      "text": "Then lock the door behind us. We'll tell them you're here.",
+      "goto": "stay"
+     },
+     {
+      "text": "Your choice. We can't wait.",
+      "goto": "stay",
+      "rel": {
+       "trust": -5
+      }
+     }
+    ]
+   },
+   "yes": {
+    "text": "No shopkeeper? Who's doing the rationing? Oh, that's Ruth. That's Ruth Calder, isn't it. She'll have it all in one ledger. Let me get my coat. I know the back lane, you go on ahead.",
+    "do": [
+     {
+      "do": "flag",
+      "name": "walt_joined"
+     },
+     {
+      "do": "flag",
+      "name": "walt_talked"
+     },
+     {
+      "do": "event",
+      "event": "walt_done"
+     },
+     {
+      "do": "npc",
+      "id": "walt",
+      "show": false
+     },
+     {
+      "do": "rel",
+      "npc": "ruth",
+      "delta": {
+       "affinity": 6
+      },
+      "mem": ""
+     }
+    ]
+   },
+   "stay": {
+    "text": "If you see Ruth, tell her the freezer went on the ninth and I got most of it out in time. Tell her most.",
+    "do": [
+     {
+      "do": "flag",
+      "name": "walt_talked"
+     },
+     {
+      "do": "event",
+      "event": "walt_done"
+     }
+    ]
+   },
+   "left": {
+    "text": "That's decent. That's how you know a customer. Go by the back lane, there's a crate by the washing machines next door.",
+    "do": [
+     {
+      "do": "flag",
+      "name": "walt_talked"
+     },
+     {
+      "do": "event",
+      "event": "walt_done"
+     }
+    ]
+   },
+   "again": {
+    "text": "Still here. Still closed.",
+    "choices": [
+     {
+      "text": "The offer stands. Come to the school.",
+      "goto": "yes",
+      "rel": {
+       "trust": 5
+      },
+      "mem": "invited"
+     },
+     {
+      "text": "Keep the door shut, Walt.",
+      "goto": "end"
+     }
+    ]
+   },
+   "gone": {
+    "text": "Right behind you."
+   }
+  }
+ },
+ "ruth": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Four of you, two guns, and none of you is coughing. Better than last week. I'm Ruth. I decide who eats. What did you bring me?",
+    "choices": [
+     {
+      "text": "Diesel, food, and four pairs of hands.",
+      "goto": "brought",
+      "rel": {
+       "respect": 8
+      }
+     },
+     {
+      "text": "We're looking for answers, not a home.",
+      "goto": "answers",
+      "rel": {
+       "trust": -4,
+       "respect": 4
+      }
+     },
+     {
+      "text": "Walt Nakamura says most of the freezer survived.",
+      "goto": "walt",
+      "if": "flag:walt_joined"
+     }
+    ]
+   },
+   "brought": {
+    "text": "Hands I've got. Diesel goes in the tank round the side of the boiler house. Food goes to Imani, in the kitchen. Do both and you can stop being strangers.",
+    "choices": [
+     {
+      "text": "What happened to your last strangers?",
+      "goto": "strangers"
+     },
+     {
+      "text": "We'll get it done.",
+      "goto": "end"
+     }
+    ]
+   },
+   "answers": {
+    "text": "Everyone's looking for answers, dear. Mostly they find soup. Put the diesel in the tank and take the food to the kitchen, and then ask me something I can answer.",
+    "choices": [
+     {
+      "text": "What are you afraid of here?",
+      "goto": "strangers"
+     },
+     {
+      "text": "Fair enough.",
+      "goto": "end"
+     }
+    ]
+   },
+   "walt": {
+    "text": "He's alive? That silly man. He'd stay in a burning building to straighten the tins. Thank you. I mean that, so don't make me say it again. Diesel in the tank, food to Imani.",
+    "choices": [
+     {
+      "text": "What should we know about this place?",
+      "goto": "strangers"
+     },
+     {
+      "text": "On our way.",
+      "goto": "end",
+      "rel": {
+       "affinity": 6
+      }
+     }
+    ]
+   },
+   "strangers": {
+    "text": "Six people have gone from this building since the fourteenth. No blood. No noise. Shoes still by the beds. Hattie Walsh will tell you it's the infected, or the government, or me. Do your two jobs, then go and listen to her.",
+    "choices": [
+     {
+      "text": "We'll look into it.",
+      "goto": "end",
+      "rel": {
+       "trust": 5
+      },
+      "mem": "promise"
+     }
+    ]
+   }
+  }
+ },
+ "imani_shelter": {
+  "start": [
+   {
+    "if": "flag:fed",
+    "goto": "after"
+   },
+   {
+    "if": "item:food>0",
+    "goto": "hello"
+   },
+   {
+    "goto": "nofood"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Is that a crate? A whole one? Put it down there before I embarrass both of us.",
+    "choices": [
+     {
+      "text": "There's more at the market when you want it.",
+      "goto": "thanks",
+      "rel": {
+       "trust": 10,
+       "affinity": 8
+      },
+      "mem": "food"
+     },
+     {
+      "text": "How long will it last?",
+      "goto": "last",
+      "rel": {
+       "respect": 5
+      },
+      "mem": "food"
+     }
+    ]
+   },
+   "last": {
+    "text": "Forty-one people. Two tins between three if nobody's proud. Nine days, now. It was six this morning. You've no idea what three days looks like from in here.",
+    "next": "thanks"
+   },
+   "thanks": {
+    "text": "The children want to ask you something. You can say no. They've got used to no.",
+    "choices": [
+     {
+      "text": "Let them ask.",
+      "goto": "kids",
+      "rel": {
+       "affinity": 10,
+       "trust": 5
+      },
+      "mem": "kids",
+      "do": [
+       {
+        "do": "flag",
+        "name": "fed"
+       },
+       {
+        "do": "take",
+        "item": "food",
+        "count": 4
+       },
+       {
+        "do": "stash",
+        "items": {
+         "food": 4
+        }
+       }
+      ]
+     },
+     {
+      "text": "Another time.",
+      "goto": "end",
+      "do": [
+       {
+        "do": "flag",
+        "name": "fed"
+       },
+       {
+        "do": "take",
+        "item": "food",
+        "count": 4
+       },
+       {
+        "do": "stash",
+        "items": {
+         "food": 4
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "kids": {
+    "text": "Juno, who is eight, would like to know: when they look at you, do they know you? She asks everybody. I tell her we don't know yet.",
+    "choices": [
+     {
+      "text": "I don't know either. I wonder about it.",
+      "goto": "honest",
+      "rel": {
+       "trust": 8
+      }
+     },
+     {
+      "text": "No, Juno. They don't.",
+      "goto": "no",
+      "rel": {
+       "affinity": -4
+      }
+     }
+    ]
+   },
+   "honest": {
+    "text": "Good. That's what we say in this room. We don't know yet."
+   },
+   "no": {
+    "text": "Hm. She doesn't believe you. For what it's worth, neither do I."
+   },
+   "nofood": {
+    "text": "Ruth said you had food. I've got nine children looking at an empty pot, so if this is a joke, it's a brave one.",
+    "choices": [
+     {
+      "text": "We'll be right back.",
+      "goto": "end",
+      "do": [
+       {
+        "do": "flag",
+        "name": "fed"
+       }
+      ]
+     }
+    ]
+   },
+   "after": {
+    "text": "Bowls on the left. Take one. You're allowed.",
+    "free": true
+   }
+  }
+ },
+ "hattie_shelter": {
+  "start": [
+   {
+    "if": "flag:hattie_told",
+    "goto": "after"
+   },
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "That seat's taken.",
+    "choices": [
+     {
+      "text": "Whose is it?",
+      "goto": "owen",
+      "rel": {
+       "affinity": 8
+      },
+      "mem": "seat"
+     },
+     {
+      "text": "It looks empty.",
+      "goto": "empty",
+      "rel": {
+       "affinity": -8,
+       "trust": -4
+      }
+     },
+     {
+      "text": "Ruth says you know about the missing people.",
+      "goto": "missing"
+     }
+    ]
+   },
+   "empty": {
+    "text": "It looks taken by somebody with very cold feet. His shoes are under the bed. You think a man goes for a walk in October without his shoes?",
+    "next": "missing"
+   },
+   "owen": {
+    "text": "Owen's. My husband. Forty-four years and he's never once been late, and he's nine days late if you count the way I count. His shoes are under the bed.",
+    "next": "missing"
+   },
+   "missing": {
+    "text": "They don't take the sick ones. Think about that. They took Owen, and the Pell girl, and Marie Anne with the baby. All healthy. All talkers. Nobody took Mr. Dunn, and he's been halfway to dead since August.",
+    "choices": [
+     {
+      "text": "Did you hear anything that night?",
+      "goto": "heard"
+     },
+     {
+      "text": "Who had the kitchen gate?",
+      "goto": "heard"
+     }
+    ]
+   },
+   "heard": {
+    "text": "A diesel engine, not a bus. And somebody saying please, very quietly, not frightened. Polite. Like a man holding a lift. Look at Owen's bed. Look at that gate. And look at the log, because Tomas Arriaga can't look me in the eye.",
+    "choices": [
+     {
+      "text": "We'll find out, Hattie.",
+      "goto": "end",
+      "rel": {
+       "trust": 10
+      }
+     },
+     {
+      "text": "I can't promise you he's alive.",
+      "goto": "promise",
+      "rel": {
+       "trust": 6,
+       "respect": 10
+      }
+     }
+    ],
+    "do": [
+     {
+      "do": "flag",
+      "name": "hattie_told"
+     }
+    ]
+   },
+   "promise": {
+    "text": "I didn't ask you to promise that. I asked you to look."
+   },
+   "after": {
+    "text": "Well? Go and look.",
+    "free": true
+   }
+  }
+ },
+ "tomas_shelter": {
+  "start": [
+   {
+    "if": "flag:shelter_held",
+    "goto": "held"
+   },
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "You're the ones who sang. That was my idea, the singing. They don't sing. I don't think they can.",
+    "choices": [
+     {
+      "text": "It's a good idea.",
+      "goto": "log",
+      "rel": {
+       "trust": 8,
+       "affinity": 5
+      }
+     },
+     {
+      "text": "Who was on the kitchen gate on the sixteenth?",
+      "goto": "log",
+      "rel": {
+       "fear": 8
+      }
+     }
+    ]
+   },
+   "log": {
+    "text": "I sat down. That's all. For a minute. When I woke up the gate was shut and everything was fine, so I wrote that it was fine. And then in the morning there was a bed. I haven't told Ruth. I wrote it down, though. I wrote that I sat.",
+    "choices": [
+     {
+      "text": "Sleeping isn't a crime, Tomas.",
+      "goto": "forgiven",
+      "rel": {
+       "trust": 15,
+       "affinity": 10,
+       "fear": -10
+      },
+      "mem": "forgave"
+     },
+     {
+      "text": "You need to tell her before I do.",
+      "goto": "tell",
+      "rel": {
+       "respect": 8,
+       "fear": 10
+      }
+     }
+    ]
+   },
+   "forgiven": {
+    "text": "It was that night, though."
+   },
+   "tell": {
+    "text": "I know. I know. After tonight. I'll tell her after tonight."
+   },
+   "held": {
+    "text": "We held! Did you see? The number 4 held! I'm going to be sick. In a good way.",
+    "free": true
+   }
+  }
+ },
+ "priya_shelter": {
+  "start": [
+   {
+    "if": "flag:priya_list",
+    "goto": "after"
+   },
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Hands. Turn them over. Eyes. Say your full name for me. Good. You're not dying. I'm Priya, I'm a second-year vet student, and I'm what there is.",
+    "choices": [
+     {
+      "text": "What do you need?",
+      "goto": "list",
+      "rel": {
+       "trust": 6
+      }
+     },
+     {
+      "text": "Has anyone got better?",
+      "goto": "better",
+      "rel": {
+       "respect": 5
+      }
+     }
+    ]
+   },
+   "list": {
+    "text": "Antibiotics, saline, anything ending in -azole, and somebody to tell me I'm doing it right. I wrote it all down. Nobody ever reads to the bottom.",
+    "choices": [
+     {
+      "text": "'And a dog.' You wrote 'and a dog.'",
+      "goto": "dog",
+      "rel": {
+       "affinity": 14,
+       "trust": 8
+      },
+      "mem": "list"
+     },
+     {
+      "text": "We'll keep our eyes open.",
+      "goto": "sup"
+     }
+    ]
+   },
+   "dog": {
+    "text": "You read it. Nobody reads it. It isn't medically necessary. It's just that I'm much better with dogs.",
+    "next": "sup"
+   },
+   "better": {
+    "text": "No. I can slow it. Suppressant keeps you yourself for longer. But I've sat with eleven people and the last thing to go is their hearing. I keep talking to them. It seems rude to stop.",
+    "next": "sup"
+   },
+   "sup": {
+    "text": "If the air's bad where you're going, and it will be, make suppressant here first. Two chemicals, one medicine. Don't sit in the grey stuff.",
+    "do": [
+     {
+      "do": "flag",
+      "name": "priya_list"
+     },
+     {
+      "do": "event",
+      "event": "priya_done"
+     },
+     {
+      "do": "give",
+      "items": {
+       "suppressant": 1
+      }
+     }
+    ]
+   },
+   "after": {
+    "text": "Wash your hands on the way out. And on the way in.",
+    "free": true
+   }
+  }
+ },
+ "ruth_report": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Say it plainly. I've had a week of people being careful with me.",
+    "choices": [
+     {
+      "text": "Lyle opened the gate for the mill crew. He was selling your people for diesel.",
+      "goto": "lyle"
+     },
+     {
+      "text": "Tomas fell asleep on the sixteenth. He wrote it in the log himself.",
+      "goto": "tomas",
+      "rel": {
+       "respect": 4
+      }
+     }
+    ]
+   },
+   "tomas": {
+    "text": "I read the log. I can read 'sat down for a minute'. I was waiting to see if he'd come and say it. Go on.",
+    "choices": [
+     {
+      "text": "Lyle opened the gate. All three nights.",
+      "goto": "lyle"
+     }
+    ]
+   },
+   "lyle": {
+    "text": "Bobby Lyle. He carved the turkeys. We had one turkey, and he carved it as if it were six. And then they took him too. So that's what that's worth.",
+    "choices": [
+     {
+      "text": "The tracks go to the mill.",
+      "goto": "mill"
+     }
+    ]
+   },
+   "mill": {
+    "text": "Cole Decker. Of course. He used to tow cars from my own car park and wave at me. All right. I've got forty people in there who think it was the infected. The question is what we tell them."
+   }
+  }
+ },
+ "ruth_after": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "I counted twice. Everyone who was here at sundown is here now. I'd got out of the habit of that.",
+    "choices": [
+     {
+      "text": "You run a good fence.",
+      "goto": "go",
+      "rel": {
+       "affinity": 6
+      }
+     },
+     {
+      "text": "What did they come for?",
+      "goto": "come"
+     },
+     {
+      "text": "We're going to the mill for your people.",
+      "goto": "go",
+      "rel": {
+       "trust": 8
+      }
+     }
+    ]
+   },
+   "come": {
+    "text": "The lights. The noise. Us being alive at them. Jonah Reed says they walk toward voices. I've been telling the children to whisper for nine days and I hate it.",
+    "next": "go"
+   },
+   "go": {
+    "text": "Tomas has a van that mostly works. Open the stash, use the benches, take what you need and write it down. And bring back Hattie's idiot. I can't look at that chair any more.",
+    "choices": [
+     {
+      "text": "We'll bring them home.",
+      "goto": "end",
+      "rel": {
+       "trust": 5
+      }
+     },
+     {
+      "text": "Keep the gate shut until we do.",
+      "goto": "end",
+      "rel": {
+       "respect": 5
+      }
+     }
+    ]
+   }
+  }
+ },
+ "decker": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Evening, Deputy's friends. Door was open. I'd offer you a seat, but you've come about the seats, haven't you. The ones with people in.",
+    "choices": [
+     {
+      "text": "Where are they?",
+      "goto": "where"
+     },
+     {
+      "text": "Eighty litres a head. We read your ledger.",
+      "goto": "ledger",
+      "if": "evidence>9"
+     },
+     {
+      "text": "Why?",
+      "goto": "why"
+     }
+    ]
+   },
+   "where": {
+    "text": "Saw floor. In the drying cage. They're warm. They've had soup. The baby's fine. I want that noted, the baby's fine.",
+    "choices": [
+     {
+      "text": "You sold their friends.",
+      "goto": "why"
+     },
+     {
+      "text": "Give me the keys.",
+      "goto": "keys"
+     }
+    ]
+   },
+   "ledger": {
+    "text": "Forty. Forty a head. I'm not a monster, I'm a towing company.",
+    "choices": [
+     {
+      "text": "Who's buying?",
+      "goto": "why"
+     }
+    ]
+   },
+   "why": {
+    "text": "Because a very calm man on the radio asked me nicely, and I've got nineteen people on this river who'd be dead without a generator. You know what he said when I asked what it was for? He said, 'Mr. Decker, it is for everyone.' You try sleeping after that. I did, though. I slept fine. That's what bothers me.",
+    "choices": [
+     {
+      "text": "Give me the keys and we'll talk about what happens to you.",
+      "goto": "keys"
+     },
+     {
+      "text": "Your nineteen people, or their six. You picked.",
+      "goto": "keys",
+      "rel": {
+       "fear": 10
+      }
+     }
+    ]
+   },
+   "keys": {
+    "text": "They're in my hand. Look. I'm just asking what they buy me."
+   }
+  }
+ },
+ "owen": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "I can walk. I can't run. If there's running I'll need a word beforehand.",
+    "choices": [
+     {
+      "text": "Stay close behind us.",
+      "goto": "end",
+      "rel": {
+       "trust": 6
+      },
+      "mem": "rescued"
+     },
+     {
+      "text": "Hattie kept your seat.",
+      "goto": "seat",
+      "rel": {
+       "affinity": 12
+      },
+      "mem": "rescued"
+     }
+    ]
+   },
+   "seat": {
+    "text": "'Course she did. She'll say I'm late.",
+    "free": true
+   }
+  }
+ },
+ "ruth_quiet": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Listen to that. That's a refrigerator. I never thought I'd get emotional about a refrigerator.",
+    "choices": [
+     {
+      "text": "Who is S. Wren?",
+      "goto": "wren"
+     },
+     {
+      "text": "How are they, the ones who came back?",
+      "goto": "back"
+     }
+    ]
+   },
+   "back": {
+    "text": "Eating. Marie Anne won't put the baby down, and nobody's asked her to. Owen's already told me my generator is installed the wrong way round.",
+    "next": "wren"
+   },
+   "wren": {
+    "text": "Dr. Silas Wren. He came to the market in the spring and bought one lemon, and told me the county was very lucky to have the annex. I thought, that man has never been told no. Your friend Nadia knows more than I do, and she's been standing in the corridor for ten minutes working up to it.",
+    "choices": [
+     {
+      "text": "We need the hospital records.",
+      "goto": "hosp"
+     }
+    ]
+   },
+   "hosp": {
+    "text": "Then talk to Priya. She did her placement there, before. And be back by dark tomorrow, or I'll have to start being kind to people."
+   }
+  }
+ },
+ "priya_shelter_b": {
+  "start": [
+   {
+    "if": "flag:priya_brief",
+    "goto": "after"
+   },
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "I did six weeks at County. Large animals mostly, the car park floods. So. Emergency's at the front, records at the far end of the second ward. And under the lot there's a service tunnel. I got lost in it once and found a door with a keypad and a very polite guard.",
+    "choices": [
+     {
+      "text": "What was behind the door?",
+      "goto": "door"
+     },
+     {
+      "text": "What do we bring?",
+      "goto": "bring"
+     }
+    ]
+   },
+   "door": {
+    "text": "Cold. That's all I could tell. Cold air coming under it, and a sound like a lot of refrigerators. In a county hospital that couldn't afford a second X-ray machine.",
+    "next": "bring"
+   },
+   "bring": {
+    "text": "Suppressant. The basement hasn't been aired since the ninth. And if you find a sample case, it stays upright, and nobody, nobody opens it to look.",
+    "choices": [
+     {
+      "text": "You're better at this than you think.",
+      "goto": "end",
+      "rel": {
+       "affinity": 10,
+       "trust": 5
+      }
+     },
+     {
+      "text": "Understood.",
+      "goto": "end"
+     }
+    ],
+    "do": [
+     {
+      "do": "flag",
+      "name": "priya_brief"
+     }
+    ]
+   },
+   "after": {
+    "text": "Upright. Say it back to me. Upright.",
+    "free": true
+   }
+  }
+ },
+ "hattie_shelter_b": {
+  "start": [
+   {
+    "if": "flag:owen_safe",
+    "goto": "home"
+   },
+   {
+    "goto": "no"
+   }
+  ],
+  "nodes": {
+   "home": {
+    "text": "He's asleep. In his shoes. I've been sitting here for an hour, being furious at him, and he's just lying there breathing. I could listen to it all day.",
+    "choices": [
+     {
+      "text": "You kept the seat.",
+      "goto": "seat",
+      "rel": {
+       "affinity": 12
+      }
+     },
+     {
+      "text": "We let Decker go to get him out.",
+      "goto": "decker",
+      "if": "choice:decker=deal"
+     }
+    ]
+   },
+   "seat": {
+    "text": "I'd have kept it another nine days, or ninety. Don't tell him. He gets ideas."
+   },
+   "decker": {
+    "text": "I know. Owen told me. I'll be angry about it tomorrow, I've got it written down. Today I'm busy."
+   },
+   "no": {
+    "text": "You said you'd look.",
+    "choices": [
+     {
+      "text": "We're still looking.",
+      "goto": "end",
+      "rel": {
+       "trust": -2
+      }
+     }
+    ]
+   }
+  }
+ },
+ "tomas_shelter_b": {
+  "start": [
+   {
+    "if": "mem:tomas:forgave",
+    "goto": "told"
+   },
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "told": {
+    "text": "I told Ruth. About the minute. You know what she said? She said, 'I know, love, eat something.' I've been carrying that around for days like a piano.",
+    "choices": [
+     {
+      "text": "How do you feel?",
+      "goto": "feel",
+      "rel": {
+       "affinity": 8
+      }
+     }
+    ]
+   },
+   "hello": {
+    "text": "I told Ruth. About falling asleep. I thought she'd have me out on the road. She already knew.",
+    "choices": [
+     {
+      "text": "How do you feel?",
+      "goto": "feel",
+      "rel": {
+       "affinity": 6
+      }
+     }
+    ]
+   },
+   "feel": {
+    "text": "Awake. I feel very awake. If you go to that hospital, take the ramp by the ambulance bay on the way out. Buses can't turn round at the front, and neither can you, not if you're running.",
+    "do": [
+     {
+      "do": "event",
+      "event": "tomas_done"
+     },
+     {
+      "do": "give",
+      "items": {
+       "ammo_9mm": 10
+      }
+     }
+    ],
+    "free": true
+   }
+  }
+ },
+ "imani_shelter_b": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Marie Anne asked the children to help name the baby. We are currently between 'Hope' and 'Batman'.",
+    "choices": [
+     {
+      "text": "What does Marie Anne think?",
+      "goto": "think",
+      "rel": {
+       "affinity": 8
+      }
+     },
+     {
+      "text": "I vote Batman.",
+      "goto": "bat",
+      "rel": {
+       "affinity": 12
+      }
+     }
+    ]
+   },
+   "think": {
+    "text": "She thinks it's the first ordinary argument she's heard in two weeks. She's letting it run.",
+    "free": true
+   },
+   "bat": {
+    "text": "That's four for Batman. This is how it starts.",
+    "free": true
+   }
+  }
+ },
+ "owen_shelter_b": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Regulator's in, is it? Good. Quarter turn back on the brass one or she'll hunt all night.",
+    "choices": [
+     {
+      "text": "Tell us about the north gate.",
+      "goto": "gate",
+      "rel": {
+       "respect": 6
+      }
+     },
+     {
+      "text": "Rest, Owen.",
+      "goto": "end"
+     }
+    ]
+   },
+   "gate": {
+    "text": "Trucks went up there loaded and came back light. The driver said there's a man with a clipboard who thanks you. That's what he couldn't get past, the driver. The thank you.",
+    "free": true
+   }
+  }
+ },
+ "gil": {
+  "start": [
+   {
+    "if": "flag:gil_met",
+    "goto": "after"
+   },
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Shh. Sorry. Visiting hours are... I don't know what they are. Can I help you? I'm Gil. I'm just the orderly.",
+    "choices": [
+     {
+      "text": "Are you alone up here?",
+      "goto": "alone",
+      "rel": {
+       "trust": 8
+      }
+     },
+     {
+      "text": "We need the treatment records and a way into the basement.",
+      "goto": "need"
+     },
+     {
+      "text": "Gil. It's Mara. Mara Vance.",
+      "goto": "mara",
+      "if": "char:mara"
+     }
+    ]
+   },
+   "mara": {
+    "text": "Oh, no. No, you got out. I saw you go out of the window and I thought, good, that's one. You shouldn't have come back. It's so good to see you.",
+    "next": "alone"
+   },
+   "alone": {
+    "text": "Three patients. Mrs. Abernathy, Mr. Finch, and a lady who hasn't said. Nobody told me they'd stopped being patients. So I do the round, and then I do handover, and then I do the next shift.",
+    "choices": [
+     {
+      "text": "How long have you been awake?",
+      "goto": "need",
+      "rel": {
+       "affinity": 8
+      }
+     },
+     {
+      "text": "Do they need medicine?",
+      "goto": "med"
+     }
+    ]
+   },
+   "med": {
+    "text": "They always need medicine. But you'll need it where you're going. I'd understand.",
+    "choices": [
+     {
+      "text": "Take it. All of it we can spare.",
+      "goto": "gave",
+      "rel": {
+       "trust": 18,
+       "affinity": 14
+      },
+      "mem": "helped",
+      "do": [
+       {
+        "do": "take",
+        "item": "medicine",
+        "count": 2
+       },
+       {
+        "do": "flag",
+        "name": "gil_helped"
+       },
+       {
+        "do": "event",
+        "event": "gil_helped"
+       }
+      ],
+      "if": "item:medicine>1"
+     },
+     {
+      "text": "Take this suppressant.",
+      "goto": "gave",
+      "rel": {
+       "trust": 18,
+       "affinity": 14
+      },
+      "mem": "helped",
+      "do": [
+       {
+        "do": "take",
+        "item": "suppressant",
+        "count": 1
+       },
+       {
+        "do": "flag",
+        "name": "gil_helped"
+       },
+       {
+        "do": "event",
+        "event": "gil_helped"
+       }
+      ],
+      "if": "item:suppressant>0"
+     },
+     {
+      "text": "We can't, Gil. I'm sorry.",
+      "goto": "need",
+      "rel": {
+       "trust": -2
+      },
+      "mem": "refused"
+     }
+    ]
+   },
+   "gave": {
+    "text": "Mr. Finch says thank you. He can't, but he does this thing with his hand.",
+    "next": "need"
+   },
+   "need": {
+    "text": "The first set's in the records office. The second's at the station, I use it to prop the door. And this is the stairwell key. I've never been down. They had their own orderlies down there. They wore very nice shoes.",
+    "choices": [
+     {
+      "text": "Come with us when we leave.",
+      "goto": "come",
+      "rel": {
+       "trust": 8
+      }
+     },
+     {
+      "text": "Thank you, Gil.",
+      "goto": "end"
+     }
+    ],
+    "do": [
+     {
+      "do": "flag",
+      "name": "gil_met"
+     }
+    ]
+   },
+   "come": {
+    "text": "At the end of the shift, maybe. Send somebody with a van. I'll have them washed and ready."
+   },
+   "after": {
+    "text": "Quietly, on the stairs.",
+    "free": true
+   }
+  }
+ },
+ "june": {
+  "start": [
+   {
+    "if": "flag:june_met",
+    "goto": "after"
+   },
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Stop there. Say what day it is.",
+    "choices": [
+     {
+      "text": "Tuesday. I think it's Tuesday.",
+      "goto": "day",
+      "rel": {
+       "trust": 8
+      }
+     },
+     {
+      "text": "The day you let us use your relay.",
+      "goto": "day",
+      "rel": {
+       "trust": -4,
+       "respect": 6
+      }
+     },
+     {
+      "text": "You're June. You do the weather.",
+      "goto": "weather",
+      "rel": {
+       "affinity": 14
+      }
+     }
+    ]
+   },
+   "weather": {
+    "text": "Somebody was listening? Huh. Wind out of the north-west, fog in the cuts until noon. I read it every morning, relay or no relay. It isn't for me.",
+    "next": "day"
+   },
+   "day": {
+    "text": "They forget the day before they forget anything else. You'll do. If you're here about the message, I pulled the relay down myself on the seventeenth. I was sick of hearing her cut off.",
+    "choices": [
+     {
+      "text": "Her? That's Wren's voice.",
+      "goto": "her"
+     },
+     {
+      "text": "You know it's been altered.",
+      "goto": "her",
+      "rel": {
+       "respect": 6
+      }
+     }
+    ]
+   },
+   "her": {
+    "text": "The first bit's his. The rest is a woman. Different breath, different room. A tech came up on the ninth and told me to loop nineteen seconds and wipe the master. I told him I'd wiped it. I've been doing this for thirty-one years. I have never wiped a master.",
+    "choices": [
+     {
+      "text": "Can you play it?",
+      "goto": "play"
+     },
+     {
+      "text": "Can you put it on the air?",
+      "goto": "play"
+     }
+    ]
+   },
+   "play": {
+    "text": "Not without a relay. I pulled three boards and threw them where I thought nobody'd bother. The truck on the south bend, the loggers' shed, and the lookout. My brother was at that camp. If you're in the bunkhouse, there's a coffee can.",
+    "choices": [
+     {
+      "text": "We'll look for him too.",
+      "goto": "end",
+      "rel": {
+       "trust": 12
+      }
+     },
+     {
+      "text": "What was his name?",
+      "goto": "name",
+      "rel": {
+       "affinity": 12,
+       "trust": 8
+      }
+     }
+    ],
+    "do": [
+     {
+      "do": "flag",
+      "name": "june_met"
+     }
+    ]
+   },
+   "name": {
+    "text": "Danny. It's Danny. He'll look round if you say it. He did last time I heard him."
+   },
+   "after": {
+    "text": "Three boards. Truck, shed, lookout. Fog's coming down, so don't dawdle.",
+    "choices": [
+     {
+      "text": "We found Danny's letter, June.",
+      "goto": "letter",
+      "rel": {
+       "trust": 15
+      },
+      "mem": "brother",
+      "if": "flag:side_bp_cabin&!mem:june:brother"
+     },
+     {
+      "text": "On our way.",
+      "goto": "end"
+     }
+    ]
+   },
+   "letter": {
+    "text": "Don't read it to me. Just tell me if he said about the weather. ... Good. All right. That's all right, then."
+   }
+  }
+ },
+ "ruth_last": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "June's reel went out on every set in the building. Nobody said anything for a bit. Then Hattie got up and wrote two hundred and fourteen on the blackboard, and now they're trying to fill in the names.",
+    "choices": [
+     {
+      "text": "How many do they have?",
+      "goto": "names"
+     },
+     {
+      "text": "How are you?",
+      "goto": "ruth",
+      "rel": {
+       "affinity": 12
+      }
+     }
+    ]
+   },
+   "names": {
+    "text": "Sixty-one. They're doing it by whatever they remember. What people bought. Which pew. It's the oddest roll call I ever heard.",
+    "next": "ask"
+   },
+   "ruth": {
+    "text": "Don't you dare. I've got a clipboard and I will use it.",
+    "next": "ask"
+   },
+   "ask": {
+    "text": "There'll be a decision at the end of this. That serum, and what it's made of. Some of them in there will say, whatever it costs. Some have a child who's coughing. I'm not going to tell you what to do. I'm going to tell you that you'll have to come back here and say it to their faces.",
+    "choices": [
+     {
+      "text": "What would you do?",
+      "goto": "would"
+     },
+     {
+      "text": "We will.",
+      "goto": "go",
+      "rel": {
+       "trust": 10
+      }
+     }
+    ]
+   },
+   "would": {
+    "text": "I sold food for twenty-six years. You always, always tell people what's in it.",
+    "next": "go"
+   },
+   "go": {
+    "text": "Now. I can spare you people or I can spare you worry. Not both."
+   }
+  }
+ },
+ "priya_shelter_c": {
+  "start": [
+   {
+    "if": "flag:priya_told",
+    "goto": "after"
+   },
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "You read the tenth page. You've got the look. Tell me. I'd rather have it from you than from the radio.",
+    "choices": [
+     {
+      "text": "Each donor gives eleven doses. It kills them. They can still hear.",
+      "goto": "told",
+      "rel": {
+       "trust": 14,
+       "respect": 8
+      },
+      "mem": "honest"
+     },
+     {
+      "text": "It works. That's what matters tonight.",
+      "goto": "lie",
+      "rel": {
+       "trust": -12
+      }
+     }
+    ]
+   },
+   "told": {
+    "text": "Eleven. So you'd... No. Every one of us would do that sum. That's what's wrong with it, isn't it. It's a very easy sum.",
+    "choices": [
+     {
+      "text": "Would you use it?",
+      "goto": "use"
+     }
+    ]
+   },
+   "lie": {
+    "text": "You're a bad liar. It's a compliment. What's on page ten?",
+    "choices": [
+     {
+      "text": "Each donor gives eleven doses. It kills them.",
+      "goto": "told",
+      "mem": "honest"
+     }
+    ]
+   },
+   "use": {
+    "text": "If somebody chose it. If they could still say so, and nobody was standing over them. I'd want it in a book. I'd want to ring a bell. I don't know. Ask me when I've slept.",
+    "do": [
+     {
+      "do": "flag",
+      "name": "priya_told"
+     },
+     {
+      "do": "event",
+      "event": "priya_view"
+     }
+    ],
+    "free": true
+   },
+   "after": {
+    "text": "Go to bed. Doctor's orders. Vet's orders.",
+    "free": true
+   }
+  }
+ },
+ "hattie_shelter_c": {
+  "start": [
+   {
+    "if": "flag:owen_safe",
+    "goto": "both"
+   },
+   {
+    "goto": "alone"
+   }
+  ],
+  "nodes": {
+   "both": {
+    "text": "Sit. Not there. ... Oh, go on. He's up fixing something that wasn't broken. He won't mind for five minutes.",
+    "choices": [
+     {
+      "text": "Are you frightened?",
+      "goto": "fear",
+      "rel": {
+       "affinity": 10
+      }
+     },
+     {
+      "text": "(Sit with her for a while.)",
+      "goto": "sit",
+      "rel": {
+       "affinity": 14,
+       "trust": 8
+      }
+     }
+    ]
+   },
+   "fear": {
+    "text": "I was frightened when there was one chair. I'm all right now. Whatever happens, it'll be happening to both of us, and he'll complain about it.",
+    "free": true
+   },
+   "sit": {
+    "text": "There. That's all anybody wants, really."
+   },
+   "alone": {
+    "text": "You can sit. I've decided to let people sit. It was getting to look like a museum.",
+    "choices": [
+     {
+      "text": "(Sit with her for a while.)",
+      "goto": "end",
+      "rel": {
+       "affinity": 12,
+       "trust": 6
+      }
+     }
+    ]
+   }
+  }
+ },
+ "imani_shelter_c": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Juno has revised her question. She wants to know, if they can hear us, whether we should be saying something nicer.",
+    "choices": [
+     {
+      "text": "Tell her yes.",
+      "goto": "yes",
+      "rel": {
+       "affinity": 12,
+       "trust": 6
+      }
+     },
+     {
+      "text": "What did you tell her?",
+      "goto": "told"
+     }
+    ]
+   },
+   "yes": {
+    "text": "I already did. She's been out at the fence since supper. Saying goodnight to them. I'm standing right beside her, before you ask. One of them stopped walking.",
+    "free": true
+   },
+   "told": {
+    "text": "I said I thought so. It's the first time I haven't said we don't know yet.",
+    "free": true
+   }
+  }
+ },
+ "tomas_shelter_c": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "I've got four volunteers and a full tank. Or I've got four on the fence. Ruth says it's yours to pick. I just drive.",
+    "choices": [
+     {
+      "text": "You did well this week, Tomas.",
+      "goto": "end",
+      "rel": {
+       "trust": 10,
+       "affinity": 8
+      }
+     },
+     {
+      "text": "Which would you choose?",
+      "goto": "pick"
+     }
+    ]
+   },
+   "pick": {
+    "text": "I'd want somebody to come and get me. If I was one of the ones up there. But I'd want somebody here, too, with the lights on. I'm not much help, am I.",
+    "free": true
+   }
+  }
+ },
+ "walt_shelter": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Do you know she had the beans in with the peaches? I've said nothing. I've moved them, but I've said nothing.",
+    "choices": [
+     {
+      "text": "Settling in, then.",
+      "goto": "in",
+      "rel": {
+       "affinity": 8
+      }
+     },
+     {
+      "text": "Anything we could use?",
+      "goto": "use"
+     }
+    ]
+   },
+   "use": {
+    "text": "I kept these back for a good customer. Don't tell Ruth. Tell her I said she looks well.",
+    "do": [
+     {
+      "do": "give",
+      "items": {
+       "battery": 1,
+       "cloth": 2
+      },
+      "if": "!flag:walt_gift"
+     },
+     {
+      "do": "flag",
+      "name": "walt_gift"
+     }
+    ],
+    "free": true
+   },
+   "in": {
+    "text": "There's a boy here who eats dry cereal out of a mug. I've started a tab for him.",
+    "free": true
+   }
+  }
+ },
+ "walt_shelter_b": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Do you know she had the beans in with the peaches? I've said nothing. I've moved them, but I've said nothing.",
+    "choices": [
+     {
+      "text": "Settling in, then.",
+      "goto": "in",
+      "rel": {
+       "affinity": 8
+      }
+     },
+     {
+      "text": "Anything we could use?",
+      "goto": "use"
+     }
+    ]
+   },
+   "use": {
+    "text": "I kept these back for a good customer. Don't tell Ruth. Tell her I said she looks well.",
+    "do": [
+     {
+      "do": "give",
+      "items": {
+       "battery": 1,
+       "cloth": 2
+      },
+      "if": "!flag:walt_gift"
+     },
+     {
+      "do": "flag",
+      "name": "walt_gift"
+     }
+    ],
+    "free": true
+   },
+   "in": {
+    "text": "There's a boy here who eats dry cereal out of a mug. I've started a tab for him.",
+    "free": true
+   }
+  }
+ },
+ "walt_shelter_c": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Do you know she had the beans in with the peaches? I've said nothing. I've moved them, but I've said nothing.",
+    "choices": [
+     {
+      "text": "Settling in, then.",
+      "goto": "in",
+      "rel": {
+       "affinity": 8
+      }
+     },
+     {
+      "text": "Anything we could use?",
+      "goto": "use"
+     }
+    ]
+   },
+   "use": {
+    "text": "I kept these back for a good customer. Don't tell Ruth. Tell her I said she looks well.",
+    "do": [
+     {
+      "do": "give",
+      "items": {
+       "battery": 1,
+       "cloth": 2
+      },
+      "if": "!flag:walt_gift"
+     },
+     {
+      "do": "flag",
+      "name": "walt_gift"
+     }
+    ],
+    "free": true
+   },
+   "in": {
+    "text": "There's a boy here who eats dry cereal out of a mug. I've started a tab for him.",
+    "free": true
+   }
+  }
+ },
+ "owen_shelter_c": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "I've put a new fan belt on that bus. She'll get you there. I'd like her back.",
+    "choices": [
+     {
+      "text": "Tell us about the north gate.",
+      "goto": "gate",
+      "rel": {
+       "respect": 6
+      }
+     },
+     {
+      "text": "Rest, Owen.",
+      "goto": "end"
+     }
+    ]
+   },
+   "gate": {
+    "text": "Trucks went up there loaded and came back light. The driver said there's a man with a clipboard who thanks you. That's what he couldn't get past, the driver. The thank you.",
+    "free": true
+   }
+  }
+ },
+ "wren": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "You came in by the front. Most people don't. Please, sit. You'll have read the third archive by now, so we can skip the part where I explain, and you can go straight to asking me how I sleep.",
+    "choices": [
+     {
+      "text": "How do you sleep?",
+      "goto": "sleep"
+     },
+     {
+      "text": "They could hear you.",
+      "goto": "hear",
+      "rel": {
+       "fear": 6
+      }
+     },
+     {
+      "text": "You cut her message in half.",
+      "goto": "ines"
+     },
+     {
+      "text": "I ran your assays, Silas.",
+      "goto": "nadia",
+      "if": "char:nadia"
+     }
+    ]
+   },
+   "nadia": {
+    "text": "Nadia. Batch thirty-one through thirty-three. Impeccable. You asked me who they were, and I praised your work instead of answering. I have thought about that sentence more than almost any other.",
+    "next": "sum"
+   },
+   "sleep": {
+    "text": "I don't. I do the arithmetic. Two hundred and fourteen people, nine hundred thousand downwind. I keep hoping I've made a mistake in it.",
+    "next": "sum"
+   },
+   "hear": {
+    "text": "Yes. Forty per cent of them. I had it measured. I thought that if I was going to know a thing, I ought to know it to two significant figures.",
+    "next": "sum"
+   },
+   "ines": {
+    "text": "Ines said it was viable, and she said what it cost. I kept the first half because if people heard the second, no one would bring the samples back, and then it would all have been for nothing. You see how it goes. Each step is quite short.",
+    "next": "sum"
+   },
+   "sum": {
+    "text": "It is real, you understand. That is the horrible part. If I were a fraud, this would be so much simpler for you.",
+    "choices": [
+     {
+      "text": "Why the buses? Why not ask?",
+      "goto": "ask",
+      "rel": {
+       "respect": 6
+      }
+     },
+     {
+      "text": "You bought living people for diesel.",
+      "goto": "diesel"
+     },
+     {
+      "text": "What happens at the north gate now?",
+      "goto": "gate"
+     }
+    ]
+   },
+   "ask": {
+    "text": "I did ask. The first eleven were volunteers. My brother was the third. Then there were no more volunteers, and there were a great many more patients, and somebody had already printed the numbers.",
+    "next": "gate"
+   },
+   "diesel": {
+    "text": "Mr. Decker's word was 'persons'. I found I could sign for persons.",
+    "next": "gate"
+   },
+   "gate": {
+    "text": "It is open. I opened it this morning. There are some still in there, on the ward, past helping or being helped. When you use the transmitter, the containment doors will release, because I built it so that nobody could broadcast from here without looking at what was in the building. You may think of that as the only decent engineering I did.",
+    "choices": [
+     {
+      "text": "You're going to answer for this.",
+      "goto": "end",
+      "rel": {
+       "respect": 5
+      }
+     },
+     {
+      "text": "Say their names.",
+      "goto": "names",
+      "rel": {
+       "respect": 10
+      }
+     },
+     {
+      "text": "I don't know what you deserve.",
+      "goto": "end"
+     }
+    ]
+   },
+   "names": {
+    "text": "Agnes Doyle. Teo Marsh. Lucille Marsh. Harold Abernathy. I can do all of them. I learned them afterwards. Ines had learned them before. That was the whole difference between us."
+   }
+  }
+ },
+ "ruth_end": {
+  "start": [
+   {
+    "goto": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "text": "Forty-one. And change. I've stopped arguing with the number. That young man says there's room for everybody if we leave the luggage, and Hattie is explaining to him that the chair is not luggage.",
+    "choices": [
+     {
+      "text": "We have to decide about the case.",
+      "goto": "case"
+     },
+     {
+      "text": "You got them all here, Ruth.",
+      "goto": "here",
+      "rel": {
+       "affinity": 15
+      }
+     }
+    ]
+   },
+   "here": {
+    "text": "I had a clipboard. Go on, then. Do the hard bit.",
+    "next": "case"
+   },
+   "case": {
+    "text": "They know what's in it. I told them, all of it, the way you told me. Some of them want it. Some of them want it in the river. Nobody wants to be the one who says. So they've asked me to ask you.",
+    "choices": [
+     {
+      "text": "We'll take a vote.",
+      "goto": "end"
+     }
+    ]
+   }
+  }
+ },
+ "hattie_landing": {
+  "start": [
+   {
+    "if": "flag:owen_safe",
+    "goto": "both"
+   },
+   {
+    "goto": "alone"
+   }
+  ],
+  "nodes": {
+   "both": {
+    "text": "He says the helicopter's blades are out of true. I said Owen, if you mend that man's helicopter I'm leaving you here.",
+    "free": true
+   },
+   "alone": {
+    "text": "I'm just going to wait here a bit. You go on. There's plenty of room, they said.",
+    "choices": [
+     {
+      "text": "(Wait with her.)",
+      "goto": "end",
+      "rel": {
+       "affinity": 15
+      }
+     }
+    ]
+   }
+  }
+ }
+}

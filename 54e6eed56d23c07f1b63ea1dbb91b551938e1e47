@@ -1,0 +1,71 @@
+extends Node
+## Optional generated replies through a local or self-hosted chat endpoint. Off by default and host-controlled.
+## Output is treated as untrusted text: length-capped, stripped, and limited to a whitelist of tiny intents.
+
+const INTENTS := {"none": {}, "warmer": {"trust": 1, "affinity": 1}, "colder": {"trust": -1}, "impressed": {"respect": 1}, "worried": {"fear": 1}}
+const LIMIT := 260
+var _http: HTTPRequest
+var _busy := false
+var _shift_t := 0.0
+
+
+func _ready() -> void:
+	_http = HTTPRequest.new()
+	_http.timeout = 9.0
+	_http.body_size_limit = 32768
+	add_child(_http)
+
+
+func available() -> bool:
+	return Settings.getv("privacy", "ai_dialogue") and String(Settings.getv("privacy", "ai_url")) != ""
+
+
+func ask(npc: String, text: String) -> Dictionary:
+	var fallback := {"say": Data.npcs[npc].get("deflect", ["I don't have an answer for that."]).pick_random(), "ai": false}
+	if _busy or not available() or text.length() < 2:
+		return fallback
+	_busy = true
+	var d: Dictionary = Data.npcs[npc]
+	var facts: Array = d.get("facts", [])
+	var sys := "You are %s, %s, a survivor in Greywood County during the Grey Fever outbreak. Personality: %s. Known facts: %s. Feeling towards the player: %s. Reply in character in at most two short sentences. Never mention being an AI, never give real-world medical, weapon or illegal instructions, never promise items or quests. Answer only with JSON: {\"say\": string, \"intent\": one of %s}." % [
+		d["name"], d.get("role", "resident"), d.get("personality", "tired, practical"), "; ".join(facts), G.talk.mood(npc), ", ".join(INTENTS.keys())]
+	var body := {"model": Settings.getv("privacy", "ai_model"), "temperature": 0.7, "max_tokens": 120, "messages": [{"role": "system", "content": sys}, {"role": "user", "content": text}]}
+	var err := _http.request(Settings.getv("privacy", "ai_url"), ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(body))
+	if err != OK:
+		_busy = false
+		return fallback
+	var r: Array = await _http.request_completed
+	_busy = false
+	if r[0] != HTTPRequest.RESULT_SUCCESS or r[1] != 200:
+		return fallback
+	var out := validate(r[3].get_string_from_utf8())
+	if out.is_empty():
+		return fallback
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _shift_t > 20.0 and not INTENTS[out["intent"]].is_empty():
+		_shift_t = now
+		Campaign.shift(npc, INTENTS[out["intent"]])
+	return {"say": out["say"], "ai": true}
+
+
+## Accepts an OpenAI-style response and returns {say, intent}, or {} when anything looks wrong.
+static func validate(raw: String) -> Dictionary:
+	var j := JSON.new()
+	if j.parse(raw) != OK or not j.data is Dictionary:
+		return {}
+	var ch: Variant = j.data.get("choices", [])
+	if not ch is Array or ch.is_empty() or not ch[0] is Dictionary or not ch[0].get("message") is Dictionary:
+		return {}
+	var c := str(ch[0]["message"].get("content", ""))
+	var a := c.find("{")
+	var b := c.rfind("}")
+	if a < 0 or b <= a or j.parse(c.substr(a, b - a + 1)) != OK or not j.data is Dictionary or not j.data.get("say") is String:
+		return {}
+	var say := Net.clean_text(j.data["say"], LIMIT)
+	for bad: String in ["http", "www.", "```", "language model", "as an ai"]:
+		if say.to_lower().contains(bad):
+			return {}
+	if say.length() < 2:
+		return {}
+	var intent := str(j.data.get("intent", "none"))
+	return {"say": say, "intent": intent if INTENTS.has(intent) else "none"}
