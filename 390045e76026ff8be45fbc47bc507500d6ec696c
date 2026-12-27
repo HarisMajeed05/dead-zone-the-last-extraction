@@ -1,0 +1,550 @@
+{
+ "people": [
+  "ruth",
+  "tomas",
+  "imani",
+  "hattie",
+  "priya",
+  "walt",
+  "owen",
+  "del",
+  "marnie",
+  "dunn",
+  "june",
+  "gil"
+ ],
+ "npc": {
+  "threat": [
+   "Put that down. I've had enough of those pointed at me.",
+   "Not at me. Never at me.",
+   "Take your finger off that and we can talk."
+  ],
+  "cold": [
+   "You pointed a gun at me. I'm not over it.",
+   "I remember what you did. Say your piece from there."
+  ],
+  "forgive": [
+   "All right. Don't make me regret it.",
+   "That took something to say. Fine."
+  ],
+  "saved": [
+   "You stood between me and that thing. I don't forget that.",
+   "I'd be dead if you hadn't been there. So. Sit down, if you like."
+  ],
+  "heard_bad": [
+   "I've heard about you and that gun of yours. Keep it low in here.",
+   "People talk, you know. They said you're quick to point."
+  ],
+  "heard_good": [
+   "You're the one they keep talking about. Good things, mostly.",
+   "I heard what you did out there. We all did."
+  ],
+  "hurt": [
+   "You're bleeding. Somebody see to that before it sees to you."
+  ],
+  "shot": [
+   "Who's shooting? There are people in here!"
+  ]
+ },
+ "ally": {
+  "hold": [
+   "Holding here. Shout if you need me.",
+   "Staying put."
+  ],
+  "follow": [
+   "Right behind you.",
+   "Lead on."
+  ],
+  "cover": [
+   "I've got this way in.",
+   "Watching it. Go."
+  ],
+  "search": [
+   "I'll go through these. Two minutes.",
+   "Let me check the drawers."
+  ],
+  "found": [
+   "Found something. Take it.",
+   "Here. Better with you than in a cupboard."
+  ],
+  "none": [
+   "Nothing. Somebody got here first."
+  ],
+  "help": [
+   "I've got them. Watch my back.",
+   "On my way to them."
+  ],
+  "distract": [
+   "Cover your ears. I'll give them something to look at.",
+   "I'll make some noise. Go when they go."
+  ],
+  "quiet": [
+   "Quiet it is. I won't shoot first.",
+   "Understood. No noise."
+  ],
+  "free": [
+   "Good. I was getting tired of whispering.",
+   "Weapons free, then."
+  ],
+  "protect": [
+   "Nobody touches them.",
+   "I'll stay with them."
+  ],
+  "medic": [
+   "Hold still. This'll sting.",
+   "Let me see that. Hold still."
+  ],
+  "revive": [
+   "Stay with me. I've got you.",
+   "I'm coming. Don't you dare."
+  ],
+  "clear_first": [
+   "I have to clear these off you first!",
+   "Hang on! They're too close!"
+  ],
+  "ammo": [
+   "I'm nearly out, and so are you. Check the drawers.",
+   "We're low on rounds. Let's look before we shoot."
+  ],
+  "weak": [
+   "We're not fit for another one of those. Let's take a minute.",
+   "Slow down. We need bandages more than we need miles."
+  ],
+  "calm": [
+   "That's the last of them. I think.",
+   "Breathe. We've got a minute."
+  ],
+  "many": [
+   "That's too many. Find a door!",
+   "There's more behind them!"
+  ],
+  "apart": [
+   "Don't get too far ahead of me.",
+   "Stay where I can see you."
+  ],
+  "stalk": [
+   "Something's keeping pace with us.",
+   "Did you see that? Between the trees."
+  ],
+  "no": [
+   "I can't get there."
+  ]
+ },
+ "incidents": [
+  {
+   "id": "shots",
+   "sound": "far_shot",
+   "n": 5,
+   "gap": 0.7,
+   "line": [
+    "Shots. A long way off. Whoever it is, they can still aim.",
+    "Somebody's alive over there. For now."
+   ]
+  },
+  {
+   "id": "howl",
+   "sound": "howl",
+   "n": 1,
+   "gap": 1,
+   "line": [
+    "That one's calling. Not for us. Not yet."
+   ]
+  },
+  {
+   "id": "alarm",
+   "sound": "alarm",
+   "n": 1,
+   "gap": 1,
+   "line": [
+    "Car alarm. Every one of them in earshot just turned round.",
+    "That's good. That's them looking the other way."
+   ],
+   "pull": 1
+  },
+  {
+   "id": "glass",
+   "sound": "glass",
+   "n": 2,
+   "gap": 1.3,
+   "line": [
+    "Glass. Inside somewhere. Keep your voice down."
+   ]
+  },
+  {
+   "id": "radio",
+   "sound": "squelch",
+   "n": 3,
+   "gap": 1.1,
+   "line": [
+    "The radio's doing that thing again. Like somebody breathing on it."
+   ]
+  },
+  {
+   "id": "thunder",
+   "sound": "thunder",
+   "n": 1,
+   "gap": 1,
+   "line": [
+    "Thunder. They don't hear so well in the rain. We don't either."
+   ]
+  }
+ ],
+ "exchanges": [
+  {
+   "a": "ruth",
+   "b": "priya",
+   "if": "",
+   "once": true,
+   "lines": [
+    [
+     "ruth",
+     "How many bandages have we got?"
+    ],
+    [
+     "priya",
+     "Enough for four people who listen, or two who don't."
+    ]
+   ]
+  },
+  {
+   "a": "ruth",
+   "b": "imani",
+   "if": "",
+   "once": true,
+   "lines": [
+    [
+     "ruth",
+     "They're getting thinner. The children."
+    ],
+    [
+     "imani",
+     "They're getting taller. It looks the same from where you stand."
+    ]
+   ]
+  },
+  {
+   "a": "tomas",
+   "b": "ruth",
+   "if": "",
+   "once": true,
+   "lines": [
+    [
+     "tomas",
+     "Fence is good. East side's good. I checked it twice."
+    ],
+    [
+     "ruth",
+     "Then check it a third time, love, and come and eat."
+    ]
+   ]
+  },
+  {
+   "a": "imani",
+   "b": "priya",
+   "if": "",
+   "once": true,
+   "lines": [
+    [
+     "imani",
+     "You haven't slept."
+    ],
+    [
+     "priya",
+     "I slept on Tuesday. I remember it very fondly."
+    ]
+   ]
+  },
+  {
+   "a": "tomas",
+   "b": "imani",
+   "if": "",
+   "once": true,
+   "lines": [
+    [
+     "tomas",
+     "Do the children know any quiet songs?"
+    ],
+    [
+     "imani",
+     "They know one, and it's about a duck."
+    ]
+   ]
+  },
+  {
+   "a": "priya",
+   "b": "dunn",
+   "if": "",
+   "once": true,
+   "lines": [
+    [
+     "priya",
+     "Finger. Breathe in. How long have you had that cough?"
+    ],
+    [
+     "dunn",
+     "Since nineteen seventy-one. It's the only thing I've kept."
+    ]
+   ]
+  },
+  {
+   "a": "walt",
+   "b": "ruth",
+   "if": "flag:walt_joined",
+   "once": true,
+   "lines": [
+    [
+     "walt",
+     "You've got the beans in with the peaches."
+    ],
+    [
+     "ruth",
+     "I've got forty people alive, Walt. The beans can stand it."
+    ]
+   ]
+  },
+  {
+   "a": "walt",
+   "b": "imani",
+   "if": "flag:walt_joined",
+   "once": true,
+   "lines": [
+    [
+     "walt",
+     "There was a boy who came in every day for one egg."
+    ],
+    [
+     "imani",
+     "Freckles? He's in the second row. He asked me where you went."
+    ]
+   ]
+  },
+  {
+   "a": "owen",
+   "b": "ruth",
+   "if": "flag:owen_safe",
+   "once": true,
+   "lines": [
+    [
+     "owen",
+     "Your generator's in the wrong way round."
+    ],
+    [
+     "ruth",
+     "It's been running for nine days, Owen."
+    ]
+   ]
+  },
+  {
+   "a": "owen",
+   "b": "tomas",
+   "if": "flag:owen_safe",
+   "once": true,
+   "lines": [
+    [
+     "owen",
+     "You had the gate the night they took me."
+    ],
+    [
+     "tomas",
+     "I did. I'm sorry. I'm so sorry."
+    ]
+   ]
+  },
+  {
+   "a": "hattie",
+   "b": "priya",
+   "if": "flag:owen_safe",
+   "once": true,
+   "lines": [
+    [
+     "hattie",
+     "He's not eating."
+    ],
+    [
+     "priya",
+     "He's eating, Hattie. He's just not eating yours."
+    ]
+   ]
+  },
+  {
+   "a": "hattie",
+   "b": "imani",
+   "if": "!flag:owen_safe",
+   "once": true,
+   "lines": [
+    [
+     "hattie",
+     "Forty-four years. You'd think I'd have run out of things to say to him."
+    ],
+    [
+     "imani",
+     "Tell him in the morning. He'll still be late."
+    ]
+   ]
+  },
+  {
+   "a": "ruth",
+   "b": "tomas",
+   "if": "flag:stranger_in",
+   "once": true,
+   "lines": [
+    [
+     "ruth",
+     "Did you let that man in at the gate?"
+    ],
+    [
+     "tomas",
+     "They did. I just held the lamp."
+    ]
+   ]
+  },
+  {
+   "a": "tomas",
+   "b": "priya",
+   "if": "choice:gate=refuse",
+   "once": true,
+   "lines": [
+    [
+     "tomas",
+     "That man at the gate. Where did he go?"
+    ],
+    [
+     "priya",
+     "I don't know. I keep looking at the road."
+    ]
+   ]
+  },
+  {
+   "a": "imani",
+   "b": "ruth",
+   "if": "mem:imani:truth",
+   "once": true,
+   "lines": [
+    [
+     "imani",
+     "They told everyone about the six. All at once. With the children there."
+    ],
+    [
+     "ruth",
+     "I'd have waited. They'd never have forgiven me."
+    ]
+   ]
+  },
+  {
+   "a": "priya",
+   "b": "ruth",
+   "if": "flag:priya_told",
+   "once": true,
+   "lines": [
+    [
+     "priya",
+     "Two hundred and fourteen. I keep doing the sum by eleven."
+    ],
+    [
+     "ruth",
+     "Stop doing the sum."
+    ]
+   ]
+  },
+  {
+   "a": "tomas",
+   "b": "ruth",
+   "if": "flag:decker_free",
+   "once": true,
+   "lines": [
+    [
+     "tomas",
+     "Decker's walking around free. After everything."
+    ],
+    [
+     "ruth",
+     "He'll meet himself on the road one night. That'll do."
+    ]
+   ]
+  },
+  {
+   "a": "ruth",
+   "b": "hattie",
+   "if": "",
+   "once": true,
+   "lines": [
+    [
+     "ruth",
+     "You could sit somewhere else, you know."
+    ],
+    [
+     "hattie",
+     "I could be the queen of Spain."
+    ]
+   ]
+  },
+  {
+   "a": "imani",
+   "b": "tomas",
+   "if": "",
+   "once": true,
+   "lines": [
+    [
+     "imani",
+     "Juno asked whether you're brave."
+    ],
+    [
+     "tomas",
+     "What did you tell her?"
+    ],
+    [
+     "imani",
+     "I said you're still on the gate."
+    ]
+   ]
+  },
+  {
+   "a": "priya",
+   "b": "imani",
+   "if": "",
+   "once": true,
+   "lines": [
+    [
+     "priya",
+     "If one of them starts coughing, you come to me first. Not Ruth."
+    ],
+    [
+     "imani",
+     "I know. I've got a word for it. I say we're out of chalk."
+    ]
+   ]
+  },
+  {
+   "a": "*",
+   "b": "*",
+   "rumour": "threat",
+   "once": false,
+   "lines": [
+    [
+     "a",
+     "That one put a gun in my face."
+    ],
+    [
+     "b",
+     "In here? With the children about?"
+    ]
+   ]
+  },
+  {
+   "a": "*",
+   "b": "*",
+   "rumour": "saved",
+   "once": false,
+   "lines": [
+    [
+     "a",
+     "I'd be dead, if that one hadn't come back for me."
+    ],
+    [
+     "b",
+     "Then I've had them wrong."
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,46 @@
+{
+ "sections": [
+  {
+   "head": "DEAD ZONE: The Last Extraction",
+   "lines": [
+    "Built from the original game design document.",
+    "Made with Godot Engine 4.7, © Juan Linietsky, Ariel Manzur and contributors, MIT licence."
+   ]
+  },
+  {
+   "head": "Characters",
+   "lines": [
+    "Bodies, skins and base clothing from the MakeHuman community assets, CC0.",
+    "Additional clothing and hair used under CC BY from MakeHuman community authors: Elvaerwyn, Mindfront, grinsegold, punkduck, toigo, cortu, joepal, namuhekam and culturalibre. Modified to fit, recoloured and weathered.",
+    "Animation: Universal Animation Library 1 and 2 by Quaternius, CC0, with additional clips made for this game."
+   ]
+  },
+  {
+   "head": "World",
+   "lines": [
+    "Textures, models and skies from Poly Haven, CC0.",
+    "Trees, vehicles, weapons and buildings made for this game."
+   ]
+  },
+  {
+   "head": "Sound",
+   "lines": [
+    "Effects from the CC0 libraries of rubberduck, Fantozzi, artisticdude and other OpenGameArt contributors, and the Free Firearm Sound Library, CC0.",
+    "Original score synthesised for this game.",
+    "Dialogue performed by Kokoro, an open speech model released under Apache 2.0. These are synthetic voices."
+   ]
+  },
+  {
+   "head": "Type",
+   "lines": [
+    "Barlow and Barlow Condensed by Jeremy Tribby, Courier Prime by Alan Dague-Greene, Caveat by Impallari Type. SIL Open Font License."
+   ]
+  },
+  {
+   "head": "Fiction",
+   "lines": [
+    "Greywood County, Meridian and the Grey Fever are invented. Nothing here is medical advice."
+   ]
+  }
+ ]
+}

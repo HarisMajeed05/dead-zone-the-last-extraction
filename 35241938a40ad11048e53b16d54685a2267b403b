@@ -1,0 +1,233 @@
+class_name Npc
+extends CharacterBody3D
+## Named survivor. Walks between authored spots, can follow the group, and talks through the dialogue system.
+
+var id := ""
+var display_name := ""
+var visual: CharacterVisual
+var follow: Player
+var yaw := 0.0
+var goal := Vector3.ZERO
+var speed := 0.0
+var net_pos := Vector3.ZERO
+var net_yaw := 0.0
+var clip := ""
+var talkable := true
+var hp := 160.0
+var essential := true
+var _path: PackedVector3Array = []
+var _i := 0
+var _re := 0.0
+var _spot := 0
+var _wait := 0.0
+var _face_t := 0.0
+var _stall := 0.0
+var _was := Vector3.ZERO
+var _face := Vector3.ZERO
+## In the middle of something with somebody else.
+var busy := false
+var _home := Vector3.ZERO
+var _home_yaw := 0.0
+var _home_clip := ""
+var _away := 0.0
+var _look := Vector3.INF
+
+
+func setup(nid: String, spot: Dictionary) -> void:
+	id = nid
+	var d: Dictionary = Data.npcs.get(nid, {})
+	display_name = d.get("name", nid.capitalize())
+	name = "N_" + nid
+	position = spot["pos"]
+	goal = position
+	net_pos = position
+	yaw = deg_to_rad(spot.get("yaw", 0.0))
+	net_yaw = yaw
+	collision_layer = 8
+	collision_mask = 1 | 64
+	floor_snap_length = 0.4
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.28
+	cap.height = 1.7
+	cs.shape = cap
+	cs.position.y = 0.87
+	add_child(cs)
+	visual = CharacterVisual.new()
+	add_child(visual)
+	visual.setup(d.get("model", "npc_a"), "human")
+	rotation.y = yaw
+	set_clip(spot.get("clip", d.get("clip", "")))
+	_home = position
+	_home_yaw = yaw
+	_home_clip = clip
+	if clip.begins_with("Sitting"):
+		# Hips sit 0.24 m behind the root in the seated clips.
+		var seat := MeshInstance3D.new()
+		seat.mesh = Mats.prop("ArmChair_01" if nid == "wren" else "painted_wooden_chair_01")
+		seat.position = Vector3(0, 0, 0.3)
+		seat.rotation.y = PI
+		add_child(seat)
+	if not G.server():
+		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
+
+const MOODS := {"ruth": {"brow_down": 0.25, "press": 0.2}, "tomas": {"brow_up": 0.4, "frown": 0.15}, "imani": {"smile": 0.28}, "hattie": {"brow_down": 0.15, "smile": 0.12}, "priya": {"brow_up": 0.15, "frown": 0.15},
+	"walt": {"brow_up": 0.35, "smile": 0.15}, "owen": {"smile": 0.2}, "decker": {"smile": 0.3, "brow_up": 0.2}, "gil": {"brow_up": 0.3, "frown": 0.2}, "june": {"brow_down": 0.3}, "wren": {"smile": 0.1, "brow_up": 0.12}, "dunn": {"smile": 0.15}}
+
+
+func set_clip(c: String) -> void:
+	clip = c
+	visual.pose(c)
+
+
+func can_talk() -> bool:
+	return talkable and visible
+
+
+## Walks over to somewhere, stays a while if told to, and comes back.
+func visit(at: Vector3, look := Vector3.INF, stay := 0.0) -> void:
+	if goal.distance_to(global_position) < 1.0 and _away <= 0.0:
+		_home = global_position
+		_home_yaw = yaw
+		_home_clip = clip
+	goal = at
+	_look = look
+	_away = stay
+
+
+func go_home() -> void:
+	goal = _home
+	_away = 0.0
+	_look = Vector3.INF
+
+
+func at_home() -> bool:
+	return Vector2(global_position.x - _home.x, global_position.z - _home.z).length() < 0.6
+
+
+func look_at_point(p: Vector3) -> void:
+	_face = p
+	_face_t = 6.0
+
+
+func _physics_process(delta: float) -> void:
+	if not visible:
+		return
+	if G.server():
+		_server(delta)
+	else:
+		global_position = net_pos if global_position.distance_to(net_pos) > 5.0 else global_position.lerp(net_pos, minf(1.0, delta * 10.0))
+		yaw = lerp_angle(yaw, net_yaw, minf(1.0, delta * 8.0))
+	rotation.y = yaw
+	var near: float = G.main.camera_distance(global_position)
+	visual.visible = near < 80.0
+	if visual.visible:
+		visual.lod = 0 if near < 10.0 else (1 if near < 25.0 else 2)
+		_face_t = maxf(0.0, _face_t - delta)
+		var want := Vector2.ZERO
+		var who := G.nearest_player(global_position)
+		if who and who.global_position.distance_to(global_position) < 5.0 and not clip.begins_with("Fixing"):
+			var l := Basis(Vector3.UP, -yaw) * (who.eye() - (global_position + Vector3.UP * 1.55))
+			var a := atan2(-l.x, -l.z)
+			if absf(a) < 1.6:
+				want = Vector2(clampf(a, -0.9, 0.9), clampf(atan2(l.y, Vector2(l.x, l.z).length()), -0.4, 0.4))
+		var m: Dictionary = MOODS.get(id, {}).duplicate()
+		if Campaign.state["npcs"].has(id):
+			# Faces follow the relationship: fear pulls the brows up, trust softens the mouth.
+			var fear := clampf((Campaign.rel(id, "fear") - 40) / 60.0, 0.0, 1.0)
+			var warm := clampf((Campaign.rel(id, "trust") - 55) / 45.0, 0.0, 1.0)
+			m["brow_up"] = maxf(m.get("brow_up", 0.0), fear * 0.8)
+			m["frown"] = maxf(m.get("frown", 0.0), fear * 0.5)
+			m["smile"] = maxf(m.get("smile", 0.0), warm * 0.5 * (1.0 - fear))
+		visual.face.mood = m
+		var talker: Node3D = G.main.who_speaks(global_position, 7.0)
+		if talker and talker != self:
+			want = G.main.turn_to(global_position, yaw, talker.global_position)
+		visual.gait.listening = talker != null and talker != self
+		visual.aim.look = visual.aim.look.lerp(want, minf(1.0, delta * 4.0))
+		visual.locomote(delta, speed, false)
+
+
+func _rejoin() -> void:
+	var at := follow.global_position + Basis(Vector3.UP, follow.yaw) * Vector3(0.6, 0.1, 1.6)
+	var on := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, at)
+	global_position = (on if on.distance_to(at) < 2.5 else follow.global_position) + Vector3.UP * 0.1
+	velocity = Vector3.ZERO
+	_was = global_position
+	_stall = 0.0
+	_re = 0.0
+
+
+## Whether any person is close and looking this way.
+func _seen() -> bool:
+	for p: Player in G.players.values():
+		var to := global_position - p.global_position
+		if not p.bot and to.length() < 40.0 and (Basis(Vector3.UP, p.yaw) * Vector3.FORWARD).dot(to.normalized()) > 0.3:
+			return true
+	return false
+
+
+func _server(delta: float) -> void:
+	var want := 0.0
+	if follow and is_instance_valid(follow):
+		var dist := global_position.distance_to(follow.global_position)
+		goal = follow.global_position
+		if dist > 3.2:
+			want = 5.4 if dist > 9.0 else 3.2
+		if dist > 45.0:
+			_rejoin()
+		# Held up by something for too long: quietly rejoin the group, so an escort can always be finished.
+		_stall = _stall + delta if want > 0.0 else 0.0
+		if want == 0.0 or global_position.distance_to(_was) > 1.2:
+			_was = global_position
+			_stall = 0.0
+		elif _stall > 5.0 and (_stall > 9.0 or not _seen()):
+			_rejoin()
+	elif Vector2(goal.x - global_position.x, goal.z - global_position.z).length() > 0.5:
+		want = 1.4
+		# The spot itself can be out of reach, on a chair or behind a table. The end of the path is close enough.
+		if _i == _path.size() - 1 and Vector2(_path[_i].x - global_position.x, _path[_i].z - global_position.z).length() < 0.35:
+			if goal == _home:
+				_home = global_position
+			goal = global_position
+			want = 0.0
+	if want > 0.0:
+		if clip != "":
+			G.talk.npc_clip.rpc(id, "")
+		_re -= delta
+		if _re <= 0.0:
+			_re = 0.6
+			if _stall > 1.5 or not G.ai.keep(_path, _i, global_position, goal):
+				_path = G.ai.path(global_position, goal)
+				_i = 1 if _path.size() > 1 else 0
+		if not _path.is_empty():
+			while _i < _path.size() - 1 and Vector2(_path[_i].x - global_position.x, _path[_i].z - global_position.z).length() < 0.5:
+				_i += 1
+			var to := _path[_i] - global_position
+			yaw = lerp_angle(yaw, atan2(-to.x, -to.z), minf(1.0, delta * 8.0))
+	elif _away > 0.0:
+		_away -= delta
+		var to := _look - global_position
+		yaw = lerp_angle(yaw, atan2(-to.x, -to.z), minf(1.0, delta * 5.0))
+		if _away <= 0.0:
+			go_home()
+	elif _face_t <= 0.0 and follow == null and not busy and at_home() and (_home_clip != clip or absf(wrapf(yaw - _home_yaw, -PI, PI)) > 0.03):
+		yaw = lerp_angle(yaw, _home_yaw, minf(1.0, delta * 4.0))
+		if absf(wrapf(yaw - _home_yaw, -PI, PI)) < 0.05 and _home_clip != clip and not G.mission.wants(id):
+			G.talk.npc_clip.rpc(id, _home_clip)
+	elif _face_t > 0.0 and clip == "":
+		var to := _face - global_position
+		yaw = lerp_angle(yaw, atan2(-to.x, -to.z), minf(1.0, delta * 5.0))
+	speed = move_toward(speed, want, delta * 9.0)
+	var f := Vector3(-sin(yaw), 0, -cos(yaw)) * speed
+	velocity = Vector3(f.x, -1.0 if is_on_floor() else velocity.y - 16.0 * delta, f.z)
+	if speed > 0.05 or not is_on_floor():
+		Player.step_over(self, f, delta)
+		move_and_slide()
+		for i in get_slide_collision_count():
+			var b := get_slide_collision(i).get_collider()
+			if b and b.has_meta("interactable"):
+				var it: Interactable = G.level.interactables.get(b.get_meta("interactable"))
+				if it and it.state == 0 and (it.data.get("lock", "") == "" or it.data.get("unlocked", false)):
+					G.interact.set_state(it, 1)
