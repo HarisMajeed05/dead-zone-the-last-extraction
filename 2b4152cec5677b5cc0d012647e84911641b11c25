@@ -1,0 +1,435 @@
+extends Node
+## Finds what the local player can use, and runs every use on the host.
+
+var focus: Interactable
+var focus_npc: Npc
+var focus_player: Player
+## The companion, close enough to talk to.
+var focus_ally: Player
+var hold := 0.0
+var _users: Dictionary = {}
+var _drops := 0
+
+
+func reset() -> void:
+	focus = null
+	focus_npc = null
+	focus_player = null
+	focus_ally = null
+	hold = 0.0
+	_users.clear()
+	_drops = 0
+
+
+## Chooses a target by distance and how close it is to the centre of view.
+func scan(p: Player) -> void:
+	focus = null
+	focus_npc = null
+	focus_player = null
+	focus_ally = null
+	if G.level == null or not p.alive() or p.state == Player.St.VAULT:
+		return
+	var from := p.eye()
+	var dir := p.aim_dir()
+	var best := 0.35
+	for it: Interactable in G.level.interactables.values():
+		var f := it.focus_point()
+		var to := f - from
+		var d := to.length()
+		if d > it.reach + 0.6 or not it.usable():
+			continue
+		var s := dir.dot(to / maxf(d, 0.01)) - d * 0.12 + (0.25 if d < 1.2 else 0.0)
+		if it.kind == "door" and it.state != 0:
+			# Standing in an open doorway, people mean the thing they are looking at, not the door.
+			s -= 0.45
+		if s > best and _visible(from, f, it):
+			best = s
+			focus = it
+	for n: Npc in G.npcs.values():
+		var to := n.global_position + Vector3.UP * 1.3 - from
+		if to.length() < 2.8 and n.can_talk():
+			var s := dir.dot(to.normalized()) - to.length() * 0.1
+			if s > best:
+				best = s
+				focus = null
+				focus_npc = n
+	for o: Player in G.players.values():
+		if o != p and o.downed:
+			var to := o.global_position + Vector3.UP * 0.4 - from
+			if to.length() < 2.6:
+				focus = null
+				focus_npc = null
+				focus_player = o
+		elif o != p and o.bot and focus == null and focus_npc == null and G.ai.intensity < 0.3:
+			var to := o.global_position + Vector3.UP * 1.4 - from
+			if to.length() < 2.4 and dir.dot(to.normalized()) > 0.86:
+				focus_ally = o
+
+
+func _visible(from: Vector3, to: Vector3, it: Interactable) -> bool:
+	if it.kind == "door":
+		return true
+	var h := G.ray(from, to, 1)
+	return h.is_empty() or h["position"].distance_to(to) < 0.75
+
+
+func prompt() -> String:
+	if focus_player:
+		return "Revive " + focus_player.display_name
+	if focus_npc:
+		return "Talk to " + focus_npc.display_name
+	if focus_ally:
+		return "Talk to " + focus_ally.display_name
+	return focus.label() if focus else ""
+
+
+func hold_time(p: Player) -> float:
+	if focus_player:
+		return 3.2 * (0.65 if p.perk() == "triage" else 1.0)
+	if focus:
+		return focus.hold * (0.6 if p.perk() == "tinkerer" and focus.kind in ["use", "repair"] else 1.0)
+	return 0.0
+
+
+## Called every frame with the interact button state.
+func drive(p: Player, pressed: bool, just: bool, delta: float) -> void:
+	scan(p)
+	var need := hold_time(p)
+	var target: Variant = focus_player if focus_player else (focus_npc if focus_npc else (focus_ally if focus_ally else focus))
+	if target == null or not pressed or (need > 0.0 and hold == 0.0 and not just):
+		_stop(p)
+		return
+	if need <= 0.0:
+		if just:
+			_go(p)
+		return
+	if hold == 0.0:
+		p.state = Player.St.BUSY
+		if focus_player or (focus and focus.hold > 1.5):
+			p.act("work")
+		if focus_player:
+			_req_reviving.rpc_id(1, focus_player.peer, true)
+	hold += delta
+	if hold >= need:
+		_go(p)
+		_stop(p)
+		hold = -0.4
+
+
+func _stop(p: Player) -> void:
+	if hold < 0.0:
+		hold = minf(0.0, hold + get_process_delta_time())
+	elif hold > 0.0:
+		hold = 0.0
+	if p.state == Player.St.BUSY:
+		p.state = Player.St.MOVE
+		p.act("idle")
+		_req_reviving.rpc_id(1, 0, false)
+
+
+func _go(p: Player) -> void:
+	if focus_player:
+		_req_revive.rpc_id(1, focus_player.peer)
+	elif focus_npc:
+		G.talk.begin(focus_npc.id)
+	elif focus_ally:
+		G.talk.begin(focus_ally.char_id)
+	elif focus:
+		if focus.kind == "station":
+			G.ui.open_station(focus.data["station"])
+			return
+		if focus.kind == "stash":
+			G.ui.open_stash()
+			return
+		if focus.kind in ["pickup", "container", "note"]:
+			p.act("pickup")
+		elif focus.kind != "door":
+			p.act("use")
+		_req_use.rpc_id(1, focus.id)
+
+
+# --- Host ---------------------------------------------------------------------------------------
+
+@rpc("any_peer", "call_local", "reliable")
+func _req_reviving(target: int, on: bool) -> void:
+	if not G.server():
+		return
+	var s := Net.sender()
+	for p: Player in G.players.values():
+		if p.reviver == s and not (on and p.peer == target):
+			p.reviver = 0
+	if on and G.players.has(target) and G.players[target].downed and G.players.has(s) and G.players[s].global_position.distance_to(G.players[target].global_position) < 3.5:
+		if G.players[target].reviver != s:
+			G.players[target].helped_at = G.clock
+		G.players[target].reviver = s
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _req_revive(target: int) -> void:
+	if not G.server():
+		return
+	var by: Player = G.players.get(Net.sender())
+	var t: Player = G.players.get(target)
+	if by and t and t.downed and by.alive() and by.global_position.distance_to(t.global_position) < 3.5:
+		# Helping somebody up takes the time it takes, whatever the other end says.
+		var need := 3.2 * (0.65 if by.perk() == "triage" else 1.0)
+		if not by.bot and by.peer != 1 and (t.reviver != by.peer or G.clock - t.helped_at < need * 0.7):
+			Net.flag(by.peer, "revives without the time it takes", 2.0)
+			return
+		G.combat.revive(t, by)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _req_use(id: String) -> void:
+	if not G.server() or G.level == null:
+		return
+	var p: Player = G.players.get(Net.sender())
+	var it: Interactable = G.level.interactables.get(id)
+	if p == null or it == null or not p.alive() or not it.usable() or not Net.allow(p.peer, "interact", 5.0, 8.0):
+		return
+	if p.global_position.distance_to(it.focus_point()) > it.reach + 2.2:
+		return
+	use_as(p, it)
+
+
+func use_as(p: Player, it: Interactable) -> void:
+	match it.kind:
+		"door":
+			_use_door(p, it)
+		"container":
+			if it.data.get("lock", "") != "" and not _unlock(p, it):
+				return
+			set_state(it, 1)
+			_loot(p, it)
+			G.main.learn.looted()
+			G.mission.on_use(it.id, p)
+		"pickup":
+			_pickup(p, it)
+		"note":
+			set_state(it, 1) if it.data.get("vanish", false) else null
+			Campaign.add_evidence(it.data["evidence"], p.peer)
+			G.mission.on_event("note:" + String(it.data["evidence"]))
+		_:
+			var need: Dictionary = it.data.get("needs", {})
+			for k: String in need:
+				if G.inv.party_count(k) < int(need[k]):
+					G.main.toast(p.peer, "Needs %d %s" % [int(need[k]), Data.item_name(k).to_lower()], "warn")
+					return
+			for k: String in need:
+				G.inv.party_take(k, int(need[k]))
+			if it.kind != "repeat":
+				set_state(it, 1)
+			if it.data.has("power"):
+				power.rpc(it.data["power"], true)
+			if it.data.has("noise"):
+				G.ai.noise(it.global_position, it.data["noise"], p.peer, 2.0)
+			if it.data.has("opens"):
+				var d: Interactable = G.level.interactables.get(it.data["opens"])
+				if d:
+					d.unlock()
+					set_state(d, 1)
+			_used.rpc(it.id)
+			G.mission.on_use(it.id, p)
+
+
+@rpc("authority", "call_local", "reliable")
+func power(group: String, on: bool) -> void:
+	G.level.set_power(group, on)
+	Sfx.ui("power_on" if on else "power_off")
+
+
+@rpc("authority", "call_local", "reliable")
+func _used(id: String) -> void:
+	var it: Interactable = G.level.interactables.get(id)
+	if it:
+		Sfx.play_at(it.data.get("sfx", "switch"), it.global_position)
+
+
+func _unlock(p: Player, it: Interactable) -> bool:
+	if it.data.get("unlocked", false):
+		return true
+	match it.data["lock"]:
+		"pry":
+			var m: Dictionary = G.inv.of(p.peer)["weapons"]["melee"]
+			if not m.is_empty() and Data.weapons[m["id"]].get("pry", false):
+				it.unlock()
+				G.ai.noise(it.global_position, 14.0, p.peer, 1.0)
+				return true
+		"lockpick":
+			if G.inv.take(p.peer, "lockpick", 1):
+				it.unlock()
+				return true
+		"keycard":
+			if G.inv.party_count("keycard") > 0:
+				it.unlock()
+				return true
+		"cutter":
+			if G.inv.party_count("bolt_cutter") > 0:
+				it.unlock()
+				return true
+	G.main.toast(p.peer, it.data.get("locked_text", "Locked"), "warn")
+	return false
+
+
+func _use_door(p: Player, it: Interactable) -> void:
+	if it.state == 1:
+		set_state(it, 0)
+	elif it.data.get("lock", "") == "" or _unlock(p, it):
+		# Swing away from whoever opens it.
+		set_state(it, 1)
+		G.ai.noise(it.global_position, 3.0 if p.crouching else 6.0, p.peer, 0.7)
+		G.mission.on_use(it.id, p)
+
+
+## Damage from fists, axes and the infected. Strong doors only shudder.
+func hit_door(id: String, dmg: float) -> void:
+	var it: Interactable = G.level.interactables.get(id)
+	if it == null or it.state != 0:
+		return
+	_door_shake.rpc(id)
+	G.ai.noise(it.global_position, 18.0, 0, 1.0)
+	if it.data.get("strong", false):
+		return
+	it.data["hp"] = float(it.data.get("hp", 60.0)) - dmg * 0.4
+	if it.data["hp"] <= 0.0:
+		set_state(it, 2)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _door_shake(id: String) -> void:
+	var it: Interactable = G.level.interactables.get(id) if G.level else null
+	if it and it.pivot and it.state == 0:
+		Sfx.play_at("door_bash", it.global_position)
+		var t := it.create_tween()
+		t.tween_property(it.pivot, "rotation_degrees:y", randf_range(-3, 3), 0.05)
+		t.tween_property(it.pivot, "rotation_degrees:y", 0.0, 0.15)
+
+
+func set_state(it: Interactable, s: int) -> void:
+	_state.rpc(it.id, s)
+
+
+@rpc("authority", "call_local", "reliable")
+func _state(id: String, s: int) -> void:
+	var it: Interactable = G.level.interactables.get(id) if G.level else null
+	if it:
+		it.apply_state(s)
+
+
+@rpc("authority", "call_local", "reliable")
+func set_enabled(id: String, on: bool) -> void:
+	var it: Interactable = G.level.interactables.get(id) if G.level else null
+	if it:
+		it.enabled = on
+		if it.kind == "pickup":
+			it.visible = on
+
+
+func _loot(p: Player, it: Interactable) -> void:
+	var t: Dictionary = Data.loot.get(it.data.get("table", "house"), {})
+	if t.is_empty():
+		return
+	var mult: float = G.diff("loot")
+	var rolls := randi_range(int(t["rolls"][0]), int(t["rolls"][1]))
+	rolls = maxi(1, int(round(rolls * lerpf(1.0, mult, 0.6))))
+	var got := {}
+	for i in rolls:
+		var total := 0.0
+		for e: Array in t["items"]:
+			total += _weight(p, e)
+		var r := randf() * total
+		for e: Array in t["items"]:
+			r -= _weight(p, e)
+			if r <= 0.0:
+				got[e[0]] = int(got.get(e[0], 0)) + maxi(1, int(round(randi_range(int(e[2]), int(e[3])) * lerpf(1.0, mult, 0.5))))
+				break
+	for k: String in got:
+		var left: int = G.inv.add(p.peer, k, got[k])
+		if left > 0:
+			drop(k, left, p.global_position + Vector3(randf_range(-0.5, 0.5), 0.1, randf_range(-0.5, 0.5)))
+
+
+## Fair scarcity: the ammunition someone in the group is short of is a little more likely.
+func _weight(p: Player, e: Array) -> float:
+	var w: float = e[1]
+	if String(e[0]).begins_with("ammo_"):
+		var usable := false
+		for o: Player in G.players.values():
+			for slot: String in ["primary", "sidearm"]:
+				var g: Dictionary = G.inv.of(o.peer)["weapons"][slot]
+				if not g.is_empty() and Data.weapons[g["id"]]["ammo"] == e[0]:
+					usable = true
+		w *= 1.0 if usable else 0.25
+		if usable and G.inv.count(p.peer, e[0]) < 8:
+			w *= 1.7
+	elif e[0] == "bandage" and G.inv.count(p.peer, "bandage") == 0:
+		w *= 1.6
+	return w * G.main.learn.loot_bias(e[0])
+
+
+func _pickup(p: Player, it: Interactable) -> void:
+	if it.data.get("weapon", "") != "":
+		# Weapons are duplicated for the whole party so nobody is left unarmed.
+		for o: Player in G.players.values():
+			var slot: String = Data.weapons[it.data["weapon"]]["slot"]
+			if o == p or G.inv.of(o.peer)["weapons"][slot].is_empty():
+				G.inv.give_weapon(o.peer, it.data["weapon"])
+	G.mission.on_event("take_" + it.id)
+	var left := {}
+	for k: String in it.data.get("items", {}):
+		var r: int = G.inv.add(p.peer, k, int(it.data["items"][k]))
+		if r > 0:
+			left[k] = r
+	if not left.is_empty():
+		it.data["items"] = left
+		G.main.toast(p.peer, "Your pack is full.", "warn")
+		return
+	set_state(it, 1)
+	G.mission.on_use(it.id, p)
+
+
+func drop(item: String, n: int, pos: Vector3) -> void:
+	_drops += 1
+	var g := G.ray(pos + Vector3.UP, pos + Vector3.DOWN * 3.0, 1)
+	_spawn_drop.rpc("drop_%d" % _drops, item, n, g.get("position", pos))
+
+
+@rpc("authority", "call_local", "reliable")
+func _spawn_drop(id: String, item: String, n: int, pos: Vector3) -> void:
+	if G.level == null or G.level.interactables.has(id):
+		return
+	var model: String = {"ammo": "ammo_box", "consumable": "medical_box", "resource": "cardboard_box_01", "throwable": "lubricant_spray"}.get(Data.items[item]["cat"], "metal_toolbox")
+	G.level.pickup({item: n}, pos, model, "%s x%d" % [Data.items[item]["name"], n], {"id": id, "yaw": pos.x * 90.0})
+
+
+func near_station(p: Player, station: String) -> bool:
+	for it: Interactable in G.level.interactables.values():
+		if it.kind == "station" and it.data.get("station", "") == station and it.global_position.distance_to(p.global_position) < 5.0:
+			return true
+	return false
+
+
+# --- Late join ----------------------------------------------------------------------------------
+
+func snapshot() -> Dictionary:
+	var out := {}
+	for it: Interactable in G.level.interactables.values():
+		out[it.id] = [it.state, it.enabled]
+		if it.id.begins_with("drop_"):
+			out[it.id].append(it.data["items"])
+			out[it.id].append(it.position)
+	return out
+
+
+func restore(s: Dictionary) -> void:
+	for id: String in s:
+		if s[id].size() > 2 and not G.level.interactables.has(id):
+			for item: String in s[id][2]:
+				_spawn_drop(id, item, s[id][2][item], s[id][3])
+		var it: Interactable = G.level.interactables.get(id)
+		if it:
+			set_enabled(id, s[id][1])
+			if it.state != int(s[id][0]):
+				it.apply_state(int(s[id][0]), true)
+				if it.data.has("power") and int(s[id][0]) == 1:
+					G.level.set_power(it.data["power"], true)

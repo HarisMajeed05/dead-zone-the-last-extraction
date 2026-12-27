@@ -1,0 +1,383 @@
+extends Control
+## In-game HUD, drawn directly: vitals, ammunition, objectives, party, reticle and threat cues.
+
+var _hit := 0.0
+var _kill := 0.0
+var _blocked := false
+var _head := false
+var _hurts: Array[Dictionary] = []
+var _obj := VBoxContainer.new()
+var _prompt := 0.0
+var _hp := 100.0
+var _lag := 100.0
+var _pings: Array[Dictionary] = []
+var _show_obj := 8.0
+var _hint := ""
+var _hint_t := 0.0
+var _shown_hints: Dictionary = {}
+var _low := 0.0
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_obj.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_obj.offset_left = 40
+	_obj.offset_top = 34
+	_obj.custom_minimum_size.x = 430
+	_obj.add_theme_constant_override("separation", 6)
+	_obj.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_obj)
+	G.mission.updated.connect(_objectives)
+
+
+func reset() -> void:
+	_hurts.clear()
+	_pings.clear()
+	_shown_hints.clear()
+	_hit = 0.0
+	_objectives()
+
+
+func hit(killed: bool, head: bool, blocked: bool) -> void:
+	_hit = 0.18
+	_head = head
+	_blocked = blocked
+	if killed:
+		_kill = 0.3
+
+
+func hurt(from: Vector3) -> void:
+	_hurts.append({"from": from, "t": 1.4})
+
+
+func ping(pos: Vector3, who: String) -> void:
+	_pings.append({"pos": pos, "who": who, "t": 9.0})
+	Sfx.ui("ui_move", 6.0)
+
+
+## Drawn textures must be held on to, or they are freed before the frame reaches the screen.
+var _pics := {}
+
+
+func _objectives() -> void:
+	var seen := ""
+	for r in _obj.get_children():
+		seen += str(r.get_meta("k", "")) + "|"
+	UIKit.clear(_obj)
+	var now := ""
+	var first := true
+	for r: Dictionary in G.mission.view:
+		var key: String = r["text"] + str(r["done"])
+		now += key + "|"
+		var h := UIKit.hbox(10)
+		h.set_meta("k", key)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bar := ColorRect.new()
+		bar.color = UIKit.good() if r["done"] else (UIKit.MUTED if r["opt"] else UIKit.AMBER)
+		bar.custom_minimum_size = Vector2(4, 0)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(bar)
+		var t: String = r["text"]
+		if int(r["need"]) > 1:
+			t += "  %d/%d" % [mini(r["n"], r["need"]), r["need"]]
+		if float(r["left"]) >= 0.0 and not r["done"]:
+			t += "  %d:%02d" % [int(r["left"]) / 60, int(r["left"]) % 60]
+		var l := UIKit.para(("Optional: " if r["opt"] else "") + t, 400, 21 if r["opt"] else 25, UIKit.MUTED.lightened(0.18) if r["done"] or r["opt"] else UIKit.TEXT, "Barlow-SemiBold")
+		_shadow(l)
+		h.add_child(l)
+		_obj.add_child(h)
+		first = false
+	if now != seen and now != "" and G.main.playing:
+		_show_obj = 9.0
+		Sfx.ui("objective")
+
+
+static func _shadow(l: Label) -> void:
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.add_theme_constant_override("shadow_outline_size", 5)
+
+
+func hint(id: String, text: String) -> void:
+	if _shown_hints.has(id) or not Settings.getv("access", "hints") or not G.diff("hints"):
+		return
+	_shown_hints[id] = true
+	_hint = text
+	_hint_t = 7.0
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_hit = maxf(0.0, _hit - delta)
+	_kill = maxf(0.0, _kill - delta)
+	_hint_t = maxf(0.0, _hint_t - delta)
+	_show_obj -= delta
+	for h in _hurts:
+		h["t"] -= delta
+	_hurts = _hurts.filter(func(h: Dictionary) -> bool: return h["t"] > 0.0)
+	for p in _pings:
+		p["t"] -= delta
+	_pings = _pings.filter(func(h: Dictionary) -> bool: return h["t"] > 0.0)
+	var p := G.local
+	if p and is_instance_valid(p):
+		_hp = move_toward(_hp, p.hp, delta * 120.0)
+		_lag = move_toward(_lag, _hp, delta * 22.0)
+		_low = lerpf(_low, 1.0 - clampf(p.hp / 40.0, 0, 1) if not p.dead else 1.0, minf(1.0, delta * 3.0))
+		_tips(p)
+	_obj.modulate.a = move_toward(_obj.modulate.a, 1.0 if _show_obj > 0.0 or G.mission.view.any(func(r: Dictionary) -> bool: return float(r["left"]) >= 0.0) else 0.8, delta * 2.0)
+	queue_redraw()
+
+
+func _tips(p: Player) -> void:
+	var k := Settings.bind_label
+	if p.bleeding:
+		hint("bleed", "You are bleeding. Press %s to use a bandage." % k.call("heal"))
+	if p.exposure > 45.0:
+		hint("exposure", "Exposure is high. Leave the spores or use a suppressant from your inventory.")
+	if G.level and G.level.sky_dark > 0.6 and not p.light_on:
+		hint("light", "Press %s for the flashlight. Light gives you away." % k.call("flashlight"))
+	if G.interact.focus:
+		hint("use", "Hold or press %s to interact." % k.call("interact"))
+	if G.ai.intensity > 0.4 or G.main.tension > 0.4:
+		hint("shove", "Press %s to shove, %s to dodge." % [k.call("shove"), k.call("dodge")])
+	if p.water > 0.1:
+		hint("water", "Wading is slow and loud.")
+
+
+func _txt(f: String, pos: Vector2, text: String, size: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
+	var s := int(size * UIKit.scale())
+	draw_string_outline(UIKit.font(f), pos, text, align, w, s, 5, Color(0, 0, 0, 0.6 * c.a))
+	draw_string(UIKit.font(f), pos, text, align, w, s, c)
+
+
+func _draw() -> void:
+	var p := G.local
+	if p == null or not is_instance_valid(p) or not G.main.playing:
+		return
+	var s := size
+	if _low > 0.01:
+		_vignette(s, Color(0.24, 0.02, 0.015, _low * (0.5 + 0.1 * sin(Time.get_ticks_msec() * 0.006))))
+	if p.exposure > 25.0:
+		_vignette(s, Color(0.32, 0.36, 0.3, clampf((p.exposure - 25.0) / 75.0, 0, 1) * 0.45))
+	_scrims(s)
+	_world_marks(p, s)
+	if p.dead:
+		_txt("BarlowCondensed-SemiBold", Vector2(0, s.y * 0.8), "You return at the next checkpoint", 34, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, s.x)
+		return
+	if p.downed:
+		_downed(p, s)
+	else:
+		_reticle(p, s)
+		_use_prompt(p, s)
+	_vitals(p, s)
+	if not Settings.touch_enabled():
+		_weapon(p, s)
+	_party(s)
+	for h in _hurts:
+		var l: Vector3 = Basis(Vector3.UP, -p.yaw) * (h["from"] - p.global_position)
+		var a := atan2(l.x, -l.z)
+		draw_arc(s * 0.5, 180.0, a - PI / 2 - 0.3, a - PI / 2 + 0.3, 20, Color(UIKit.danger(), clampf(h["t"], 0, 1) * 0.85), 7.0, true)
+	if _hint_t > 0.0:
+		var a := clampf(_hint_t, 0, 1)
+		_txt("Barlow-Medium", Vector2(0, s.y - 88), _hint, 24, Color(UIKit.TEXT, a), HORIZONTAL_ALIGNMENT_CENTER, s.x)
+	if Settings.getv("network", "show_data"):
+		_txt("Barlow-Medium", Vector2(s.x - 300, 30), "%d fps  %d ms" % [Engine.get_frames_per_second(), int(Net.players.get(Net.my_id(), {}).get("ping", 0))], 18, UIKit.MUTED)
+
+
+## Soft shade behind the corners that carry text, so it stays readable over sky, snow-bright gravel or fire.
+func _scrims(s: Vector2) -> void:
+	var c := Color(0.02, 0.025, 0.022, 0.62)
+	var o := Color(c, 0.0)
+	if G.mission.view.size() > 0:
+		var h := clampf(_obj.get_combined_minimum_size().y + 110.0, 150.0, s.y * 0.6)
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(620, 0), Vector2(430, h), Vector2(0, h)]), PackedColorArray([Color(c, 0.62 * _obj.modulate.a), o, o, o]))
+	draw_polygon(PackedVector2Array([Vector2(0, s.y), Vector2(0, s.y - 210), Vector2(560, s.y)]), PackedColorArray([c, o, o]))
+	if not Settings.touch_enabled():
+		draw_polygon(PackedVector2Array([s, Vector2(s.x, s.y - 280), Vector2(s.x - 640, s.y)]), PackedColorArray([Color(c, 0.8), o, o]))
+
+
+func _vignette(s: Vector2, c: Color) -> void:
+	var clear := Color(c, 0.0)
+	var d := s.y * 0.34
+	for q: Array in [[Vector2.ZERO, Vector2(s.x, 0), Vector2(s.x, d), Vector2(0, d)], [Vector2(0, s.y), s, Vector2(s.x, s.y - d), Vector2(0, s.y - d)],
+			[Vector2.ZERO, Vector2(0, s.y), Vector2(d, s.y), Vector2(d, 0)], [Vector2(s.x, 0), s, Vector2(s.x - d, s.y), Vector2(s.x - d, 0)]]:
+		draw_polygon(PackedVector2Array(q), PackedColorArray([c, c, clear, clear]))
+
+
+func _bar(at: Vector2, w: float, h: float, v: float, c: Color, lag := 0.0) -> void:
+	draw_rect(Rect2(at, Vector2(w, h)), Color(0, 0, 0, 0.55))
+	if lag > v:
+		draw_rect(Rect2(at, Vector2(w * lag, h)), Color(UIKit.TEXT, 0.5))
+	draw_rect(Rect2(at, Vector2(w * v, h)), c)
+
+
+func _vitals(p: Player, s: Vector2) -> void:
+	var at := Vector2(40, s.y - 70)
+	if Settings.touch_enabled():
+		at = Vector2(s.x * 0.5 - 150, s.y - 58)
+	var c := UIKit.danger() if p.hp < 30.0 else UIKit.TEXT
+	_bar(at, 300, 12, _hp / 100.0, c, _lag / 100.0)
+	if p.stamina < 99.0:
+		_bar(at + Vector2(0, 16), 300, 4, p.stamina / 100.0, UIKit.MUTED)
+	var x := 0.0
+	if p.bleeding:
+		_txt("Barlow-SemiBold", at + Vector2(x, -12), "Bleeding", 21, UIKit.danger())
+		x += 100.0
+	if p.exposure > 8.0:
+		_txt("Barlow-SemiBold", at + Vector2(x, -12), "Exposure %d%%" % int(p.exposure), 21, UIKit.AMBER if p.exposure < 70.0 else UIKit.danger())
+		x += 150.0
+	if p.light_on and p.battery < 30.0:
+		_txt("Barlow-SemiBold", at + Vector2(x, -12), "Battery %d%%" % int(p.battery), 21, UIKit.AMBER)
+
+
+func _weapon(p: Player, s: Vector2) -> void:
+	var v := p.inv()
+	var w: Dictionary = v["weapons"].get(p.weapon_slot, {})
+	var r := s.x - 40.0
+	var y := s.y - 84.0
+	if not w.is_empty():
+		var g: Dictionary = Data.weapons[w["id"]]
+		if g["class"] == "gun":
+			var mag := int(w.get("mag", 0))
+			_txt("BarlowCondensed-SemiBold", Vector2(r - 240, y), str(mag), 64, UIKit.danger() if mag <= int(g["mag"]) / 4 else UIKit.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 150)
+			_txt("BarlowCondensed-SemiBold", Vector2(r - 80, y), str(G.inv.count(p.peer, g["ammo"])), 34, UIKit.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 80)
+		else:
+			_bar(Vector2(r - 170, y - 12), 170, 6, clampf(float(w.get("dur", 0)) / float(g["durability"]), 0, 1), UIKit.TEXT)
+		if not _pics.has(w["id"]):
+			var pic := "res://Content/UI/Icons/%s.png" % w["id"]
+			_pics[w["id"]] = load(pic) if ResourceLoader.exists(pic) else null
+		if _pics[w["id"]]:
+			draw_texture_rect(_pics[w["id"]], Rect2(Vector2(r - 310, y - 96), Vector2(136, 136)), false, Color(1, 1, 1, 0.92))
+		_txt("Barlow-Medium", Vector2(r - 300, y + 28), g["name"], 21, UIKit.MUTED.lightened(0.2), HORIZONTAL_ALIGNMENT_RIGHT, 300)
+	var bits: Array = []
+	var heal: int = G.inv.count(p.peer, "bandage") + G.inv.count(p.peer, "medkit")
+	bits.append("%s  Heal %d" % [Settings.bind_label("heal"), heal])
+	var th: String = v.get("throw", "bottle")
+	bits.append("%s  %s %d" % [Settings.bind_label("throw"), Data.item_name(th), G.inv.count(p.peer, th)])
+	_txt("Barlow-Medium", Vector2(r - 560, s.y - 26), "     ".join(bits), 18, Color(UIKit.MUTED, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 560)
+
+
+func _reticle(p: Player, s: Vector2) -> void:
+	var c := s * 0.5
+	var g := p.gun()
+	if p.aiming and g.get("class", "") == "gun":
+		var gap := 7.0 + p.spread * 9.0 + (0.0 if p.aiming else 10.0)
+		for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			draw_line(c + d * gap, c + d * (gap + 9.0), Color(0, 0, 0, 0.6), 4.0)
+			draw_line(c + d * gap, c + d * (gap + 9.0), UIKit.TEXT, 2.0)
+	draw_circle(c, 2.6, Color(0, 0, 0, 0.5))
+	draw_circle(c, 1.7, Color(UIKit.TEXT, 0.9 if p.aiming else 0.45))
+	if _hit > 0.0 or _kill > 0.0:
+		var col := UIKit.danger() if _kill > 0.0 else (UIKit.MUTED if _blocked else (UIKit.AMBER if _head else Color.WHITE))
+		for a in 4:
+			var d := Vector2.from_angle(PI / 4 + a * PI / 2)
+			draw_line(c + d * 9.0, c + d * (17.0 + _kill * 20.0), col, 2.5)
+	if p.reload_left > 0.0:
+		draw_arc(c, 26.0, -PI / 2, -PI / 2 + TAU * (1.0 - p.reload_left / p.reload_total), 40, UIKit.TEXT, 3.0, true)
+
+
+func _use_prompt(p: Player, s: Vector2) -> void:
+	var text: String = G.interact.prompt()
+	if text == "" or Settings.touch_enabled():
+		return
+	var need: float = G.interact.hold_time(p)
+	var font := UIKit.font("Barlow-SemiBold")
+	var fs := int(25 * UIKit.scale())
+	var key := Settings.bind_label("interact") if not G.main.input.pad else "X"
+	var kw := maxf(38.0, font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 20.0)
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var at := Vector2(s.x * 0.5 - (kw + 12 + tw) * 0.5, s.y * 0.64)
+	draw_rect(Rect2(at, Vector2(kw, 38)), Color(UIKit.INK, 0.85))
+	draw_rect(Rect2(at, Vector2(kw, 38)), UIKit.TEXT, false, 2.0)
+	if need > 0.0 and G.interact.hold > 0.0:
+		draw_rect(Rect2(at + Vector2(0, 42), Vector2((kw + 12 + tw) * clampf(G.interact.hold / need, 0, 1), 4)), UIKit.AMBER)
+	draw_string(font, at + Vector2(0, 28), key, HORIZONTAL_ALIGNMENT_CENTER, kw, fs, UIKit.TEXT)
+	_txt("Barlow-SemiBold", at + Vector2(kw + 12, 28), text, 25, UIKit.TEXT)
+
+
+func _downed(p: Player, s: Vector2) -> void:
+	_txt("BarlowCondensed-SemiBold", Vector2(0, s.y * 0.7), "Someone is helping you" if p.reviver != 0 else "You are down. Call for help.", 46, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, s.x)
+	var total := float(G.diff("downed_time"))
+	_bar(Vector2(s.x * 0.5 - 200, s.y * 0.7 + 22), 400, 6, clampf(p.downed_t / total, 0, 1), UIKit.danger())
+
+
+## Three small bars that move while someone is on voice.
+func _speaker(at: Vector2) -> void:
+	for i in 3:
+		var h := 5.0 + 9.0 * absf(sin(Time.get_ticks_msec() * 0.012 + i * 1.3))
+		draw_rect(Rect2(at + Vector2(i * 6.0, -h * 0.5), Vector2(4, h)), UIKit.AMBER)
+
+
+func _party(s: Vector2) -> void:
+	var y := s.y - 122.0
+	if G.main.voice.talking.has(Net.my_id()) and Net.players.size() > 1:
+		_speaker(Vector2(352, s.y - 64))
+	for o: Player in G.players.values():
+		if o.is_local:
+			continue
+		var c := UIKit.TEXT if o.alive() else UIKit.danger()
+		var st := "" if o.alive() else ("  Down" if o.downed else "  Lost")
+		var x := 40.0 if not Settings.touch_enabled() else s.x * 0.5 + 190.0
+		_txt("Barlow-SemiBold", Vector2(x, y), o.display_name + st, 21, c)
+		_bar(Vector2(x, y + 7), 170, 5, o.hp / 100.0, c)
+		if G.main.voice.talking.has(o.peer):
+			_speaker(Vector2(x + 184, y + 2))
+		y -= 44.0
+
+
+func _world_marks(p: Player, s: Vector2) -> void:
+	var cam: Camera3D = G.main.cam
+	if Settings.getv("access", "nav_assist"):
+		for r: Dictionary in G.mission.view:
+			if r["done"] or r["mark"] == null or (r["opt"] and _show_obj < 0.0):
+				continue
+			var pos: Vector3
+			if r["mark"] is String and r["mark"].begins_with("foe:"):
+				var near: Enemy
+				for id: String in r["mark"].substr(4).split(",", false):
+					var e: Enemy = G.enemies.get(int(id))
+					if e and not e.dead and (near == null or e.global_position.distance_to(p.global_position) < near.global_position.distance_to(p.global_position)):
+						near = e
+				if near == null:
+					continue
+				pos = near.global_position + Vector3.UP * 2.0
+			elif r["mark"] is String:
+				var n: Npc = G.npcs.get(r["mark"].trim_prefix("npc:"))
+				if n == null or not n.visible:
+					continue
+				pos = n.global_position + Vector3.UP * 2.1
+			else:
+				pos = r["mark"] + Vector3.UP * 0.4
+			_mark(cam, s, pos, UIKit.MUTED if r["opt"] else UIKit.AMBER, "%d m" % int(p.global_position.distance_to(pos)))
+	for o: Player in G.players.values():
+		if not o.is_local and (o.downed or o.global_position.distance_to(p.global_position) > 22.0) and not o.dead:
+			_mark(cam, s, o.global_position + Vector3.UP * 2.0, UIKit.danger() if o.downed else UIKit.good(), o.display_name)
+	for g in _pings:
+		_mark(cam, s, g["pos"], UIKit.good(), g["who"])
+
+
+func _mark(cam: Camera3D, s: Vector2, pos: Vector3, c: Color, text: String) -> void:
+	# A point exactly level with the lens has no place on the screen.
+	if absf((cam.get_camera_transform().affine_inverse() * pos).z) < 0.05:
+		pos -= cam.global_basis.z * 0.1
+	var behind := cam.is_position_behind(pos)
+	var q := cam.unproject_position(pos)
+	if behind:
+		q = s - q
+	var m := 70.0
+	var inside := not behind and Rect2(Vector2(m, m), s - Vector2(m, m) * 2.0).has_point(q)
+	if not inside:
+		var d := q - s * 0.5
+		if d.length() < 1.0:
+			d = Vector2.DOWN
+		if behind:
+			d.y = absf(d.y) + 60.0
+		var k := minf((s.x * 0.5 - m) / maxf(absf(d.x), 0.01), (s.y * 0.5 - m) / maxf(absf(d.y), 0.01))
+		q = s * 0.5 + d * k
+	var near := clampf(q.distance_to(s * 0.5) / 160.0, 0.25, 1.0) if inside else 0.8
+	var col := Color(c, near)
+	draw_colored_polygon(PackedVector2Array([q + Vector2(0, -9), q + Vector2(7, 0), q + Vector2(0, 9), q + Vector2(-7, 0)]), col)
+	draw_polyline(PackedVector2Array([q + Vector2(0, -11), q + Vector2(9, 0), q + Vector2(0, 11), q + Vector2(-9, 0), q + Vector2(0, -11)]), Color(0, 0, 0, 0.6 * near), 2.0)
+	_txt("Barlow-SemiBold", q + Vector2(-60, 30), text, 18, col, HORIZONTAL_ALIGNMENT_CENTER, 120)

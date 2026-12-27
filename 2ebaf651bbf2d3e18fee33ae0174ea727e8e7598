@@ -1,0 +1,434 @@
+class_name Social
+extends Node
+## What people make of each other: who did what in front of whom, how word of it travels, who refuses to talk,
+## who walks over to whom, and what the companion says out loud. Host only. Every line is authored and recorded,
+## so all of it works with no model on the machine.
+
+const GOOD := ["saved"]
+var data: Dictionary = {}
+var _aim := {}
+var _cool := {}
+var _greeted := {}
+var _t := 0.0
+var _meet := {}
+var _next_meet := 18.0
+var _next_errand := 25.0
+var _next_incident := 0.0
+var _ally_t := 0.0
+var _said_ex := {}
+var _hot := 0.0
+
+
+func _ready() -> void:
+	data = JSON.parse_string(FileAccess.get_file_as_string("res://Content/Data/social.json"))
+
+
+func reset() -> void:
+	_aim.clear()
+	_cool.clear()
+	_greeted.clear()
+	_meet = {}
+	_said_ex.clear()
+	_next_meet = 18.0
+	_next_errand = 25.0
+	_hot = 0.0
+	if G.server() and G.main.playing:
+		_word_travels()
+		if not Campaign.profile.get("knows_orders", false) and G.players.values().any(func(p: Player) -> bool: return p.bot):
+			Campaign.profile["knows_orders"] = true
+			await get_tree().create_timer(16.0).timeout
+			if G.main.playing and G.local:
+				G.main.toast(G.local.peer, "%s listens to you. Tap them to give orders." % Data.characters[_mate()]["name"] if Settings.is_mobile else "%s listens to you. Press %s to give orders." % [Data.characters[_mate()]["name"], Settings.bind_label("orders")], "")
+
+
+func _mate() -> String:
+	for p: Player in G.players.values():
+		if p.bot:
+			return p.char_id
+	return "eli"
+
+
+func _ready_for(key: String, wait: float) -> bool:
+	if G.clock < float(_cool.get(key, -1.0)):
+		return false
+	_cool[key] = G.clock + wait
+	return true
+
+
+func quiet() -> bool:
+	return G.talk.active.is_empty() and G.mission._speak <= 0.0 and not G.main.closing and G.main.who_speaks(Vector3.ZERO, INF) == null
+
+
+# --- Deeds and memory -----------------------------------------------------------------------------
+
+## Remembered per person, so in a group everybody earns their own name.
+func record(npc: String, by: String) -> Dictionary:
+	var n: Dictionary = Campaign.state["npcs"].get(npc, {})
+	if n.is_empty():
+		return {}
+	if not n.has("people"):
+		n["people"] = {}
+	if not n["people"].has(by):
+		n["people"][by] = {"threat": 0, "saved": 0, "sorry": 0}
+	return n["people"][by]
+
+
+func deed(kind: String, by: Player, n: Npc) -> void:
+	if by.bot or not Campaign.state["npcs"].has(n.id) or not _ready_for("%s:%s:%d" % [kind, n.id, by.peer], 12.0 if kind == "threat" else 30.0):
+		return
+	var r := record(n.id, by.char_id)
+	r[kind] = int(r[kind]) + 1
+	match kind:
+		"threat":
+			Campaign.shift(n.id, {"trust": -6, "fear": 9, "affinity": -4})
+			_rumour("threat", by.char_id, n.id)
+			for o: Npc in G.npcs.values():
+				if o != n and o.visible and o.global_position.distance_to(n.global_position) < 9.0:
+					Campaign.shift(o.id, {"trust": -2, "fear": 3})
+			if quiet():
+				say(n.id, "threat")
+		"saved":
+			Campaign.shift(n.id, {"trust": 8, "affinity": 6, "fear": -4, "respect": 3})
+			_rumour("saved", by.char_id, n.id)
+			r["threat"] = maxi(0, int(r["threat"]) - 1)
+	n.look_at_point(by.global_position)
+
+
+func _rumour(kind: String, about: String, from: String) -> void:
+	var list: Array = Campaign.state["rumours"]
+	for q: Dictionary in list:
+		if q["kind"] == kind and q["about"] == about:
+			if not q["heard"].has(from):
+				q["heard"].append(from)
+			return
+	list.append({"kind": kind, "about": about, "from": from, "heard": [from]})
+	while list.size() > 10:
+		list.pop_front()
+
+
+func _hears(who: String, q: Dictionary) -> void:
+	if q["heard"].has(who) or not Campaign.state["npcs"].has(who):
+		return
+	q["heard"].append(who)
+	Campaign.shift(who, {"trust": 4, "affinity": 2} if q["kind"] in GOOD else {"trust": -4, "fear": 5})
+
+
+## Between chapters people talk. Not everyone hears everything.
+func _word_travels() -> void:
+	for q: Dictionary in Campaign.state["rumours"]:
+		for n: Npc in G.npcs.values():
+			if randf() < 0.55:
+				_hears(n.id, q)
+
+
+## Whether this person has had enough of this player. Two threats, or one if they were already afraid.
+func cold(npc: String, by: Player) -> bool:
+	if by == null or by.bot or not Campaign.state["npcs"].has(npc):
+		return false
+	var r := record(npc, by.char_id)
+	return int(r["threat"]) >= (1 if Campaign.rel(npc, "fear") > 62 else 2)
+
+
+## An apology works, and works less well every time.
+func sorry(npc: String, by: Player) -> void:
+	var r := record(npc, by.char_id)
+	r["sorry"] = int(r["sorry"]) + 1
+	r["threat"] = 0 if int(r["sorry"]) < 3 else 1
+	Campaign.shift(npc, {"trust": maxi(0, 5 - int(r["sorry"]) * 2), "fear": -6})
+
+
+func line(kind: String, npc := "") -> String:
+	var l: Array = data["npc"][kind]
+	return l[(npc.hash() + int(G.clock / 40.0)) % l.size()] if npc != "" else l.pick_random()
+
+
+func say(npc: String, kind: String) -> void:
+	if npc in data["people"]:
+		G.main.say.rpc(npc, line(kind, npc), false)
+
+
+## One plain sentence for the dialogue model about what this person thinks of this player.
+func known(npc: String, by: Player) -> String:
+	if by == null or not Campaign.state["npcs"].has(npc):
+		return ""
+	var out: PackedStringArray = []
+	var r := record(npc, by.char_id)
+	if int(r["threat"]) > 0:
+		out.append("The player pointed a gun at you.")
+	if int(r["saved"]) > 0:
+		out.append("The player killed an infected that was coming for you.")
+	for q: Dictionary in Campaign.state["rumours"]:
+		if q["about"] == by.char_id and q["heard"].has(npc) and q["from"] != npc and Data.npcs.has(q["from"]):
+			out.append("%s told you the player %s." % [Data.npcs[q["from"]]["name"], "saved them from an infected" if q["kind"] == "saved" else "pointed a gun at them"])
+	return " ".join(out)
+
+
+func killed(e: Enemy, by: Player) -> void:
+	if by == null or not e.alerted():
+		return
+	for n: Npc in G.npcs.values():
+		if n.visible and n.global_position.distance_to(e.global_position) < 7.0:
+			deed("saved", by, n)
+
+
+func fired(p: Player) -> void:
+	if G.ai.intensity > 0.05 or not G.mission.safe():
+		return
+	for n: Npc in G.npcs.values():
+		if n.visible and n.global_position.distance_to(p.global_position) < 12.0 and _ready_for("shot", 20.0):
+			Campaign.shift(n.id, {"fear": 4, "trust": -2})
+			if quiet():
+				say(n.id, "shot")
+			return
+
+
+# --- The companion's voice ------------------------------------------------------------------------
+
+func ally(kind: String, wait := 25.0) -> void:
+	for p: Player in G.players.values():
+		if p.bot and p.alive() and _ready_for("ally:" + kind, wait) and _ready_for("ally", 2.5):
+			G.main.say.rpc(p.char_id, data["ally"][kind].pick_random(), false)
+			return
+
+
+# --- Every quarter second -------------------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if not G.server() or not G.main.playing or G.level == null or G.main.closing:
+		return
+	_t += delta
+	if _t < 0.25:
+		return
+	var dt := _t
+	_t = 0.0
+	_watch(dt)
+	_company(dt)
+	if not _meet.is_empty():
+		_meeting(dt)
+		return
+	if G.ai.intensity > 0.02 or not G.talk.active.is_empty():
+		_next_meet = maxf(_next_meet, 6.0)
+		return
+	_next_meet -= dt
+	_next_errand -= dt
+	if _next_meet <= 0.0:
+		_next_meet = randf_range(28.0, 55.0)
+		_arrange()
+	elif _next_errand <= 0.0:
+		_next_errand = randf_range(20.0, 40.0)
+		_errand()
+
+
+## Guns pointed at people, and the first words when somebody walks up.
+func _watch(dt: float) -> void:
+	for p: Player in G.players.values():
+		if p.bot or not p.alive():
+			continue
+		for n: Npc in G.npcs.values():
+			if not n.visible or not Campaign.state["npcs"].has(n.id):
+				continue
+			var to := n.global_position + Vector3.UP * 1.3 - p.eye()
+			var dist := to.length()
+			var k := "%d:%s" % [p.peer, n.id]
+			if dist < 7.0 and p.aiming and p.gun().get("mag", 0) and p.aim_dir().dot(to / dist) > cos(minf(0.5, 0.42 / dist)) and G.ai.intensity < 0.1:
+				_aim[k] = float(_aim.get(k, 0.0)) + dt
+				if float(_aim[k]) > 1.1:
+					_aim[k] = -6.0
+					deed("threat", p, n)
+			else:
+				_aim[k] = maxf(0.0, float(_aim.get(k, 0.0)) - dt)
+			if dist < 3.6 and not _greeted.has(k) and not p.aiming and quiet() and G.ai.intensity < 0.05:
+				_greeted[k] = true
+				_greet(n, p)
+
+
+func _greet(n: Npc, p: Player) -> void:
+	var r := record(n.id, p.char_id)
+	var kind := ""
+	if cold(n.id, p):
+		kind = "cold"
+	elif p.hp < 40.0:
+		kind = "hurt"
+	elif int(r["saved"]) > 0:
+		kind = "saved"
+	else:
+		for q: Dictionary in Campaign.state["rumours"]:
+			if q["about"] == p.char_id and q["heard"].has(n.id) and q["from"] != n.id:
+				kind = "heard_good" if q["kind"] in GOOD else "heard_bad"
+	if kind != "" and _ready_for("greet", 9.0):
+		n.look_at_point(p.global_position)
+		say(n.id, kind)
+
+
+# --- People and each other ------------------------------------------------------------------------
+
+func _free(n: Npc) -> bool:
+	return n.visible and n.follow == null and not n.busy and not n.clip.begins_with("Sitting") and not G.mission.wants(n.id)
+
+
+func _here(id: String) -> Npc:
+	var n: Npc = G.npcs.get(id)
+	return n if n and n.visible and n.follow == null and not n.busy else null
+
+
+## Picks two people and something for them to say, and sends one of them over.
+func _arrange() -> void:
+	if G.npcs.size() < 2:
+		return
+	var best: Array = []
+	for i in data["exchanges"].size():
+		var x: Dictionary = data["exchanges"][i]
+		if x.has("rumour"):
+			for q: Dictionary in Campaign.state["rumours"]:
+				if q["kind"] != x["rumour"]:
+					continue
+				var a := _here(q["from"])
+				if a == null or not _free(a):
+					continue
+				for b: Npc in G.npcs.values():
+					if b != a and b.id in data["people"] and not q["heard"].has(b.id) and _here(b.id) and b.global_position.distance_to(a.global_position) < 45.0:
+						best.append([a, b, x, q])
+		elif not (_said_ex.has(i) or Campaign.state["talked"].has(i)) and Campaign.test(x["if"]):
+			var a := _here(x["a"])
+			var b := _here(x["b"])
+			if a and b and (_free(a) or _free(b)) and a.global_position.distance_to(b.global_position) < 45.0:
+				best.append([a, b, x, i])
+	if best.is_empty():
+		return
+	# The one nearest the player is the one worth hearing.
+	var me := G.nearest_player(best[0][0].global_position)
+	if me:
+		for q: Array in best:
+			q.append(q[1].global_position.distance_to(me.global_position) + randf() * 6.0)
+		best.sort_custom(func(p: Array, q: Array) -> bool: return p[4] < q[4])
+	var a: Npc = best[0][0]
+	var b: Npc = best[0][1]
+	var walker := a if _free(a) else b
+	var other := b if walker == a else a
+	var side := (walker.global_position - other.global_position)
+	side.y = 0.0
+	walker.visit(other.global_position + side.normalized() * 1.25)
+	a.busy = true
+	b.busy = true
+	_meet = {"a": a, "b": b, "w": walker, "o": other, "x": best[0][2], "key": best[0][3], "i": 0, "t": 0.0, "wait": 0.0}
+
+
+func _meeting(dt: float) -> void:
+	var a: Npc = _meet["a"]
+	var b: Npc = _meet["b"]
+	_meet["t"] = float(_meet["t"]) + dt
+	var broken := not is_instance_valid(a) or not is_instance_valid(b)
+	if broken or G.ai.intensity > 0.1 or float(_meet["t"]) > 75.0 or G.talk.who() in [a.id, b.id]:
+		_part()
+		return
+	if a.global_position.distance_to(b.global_position) > 2.6:
+		return
+	a.look_at_point(b.global_position)
+	b.look_at_point(a.global_position)
+	_meet["wait"] = float(_meet["wait"]) - dt
+	if float(_meet["wait"]) > 0.0:
+		return
+	var lines: Array = _meet["x"]["lines"]
+	var i := int(_meet["i"])
+	if i >= lines.size():
+		if _meet["key"] is Dictionary:
+			_hears(b.id, _meet["key"])
+		else:
+			_said_ex[_meet["key"]] = true
+			var near := G.nearest_player(a.global_position)
+			# Only what somebody was there to hear is used up for good.
+			if near and near.global_position.distance_to(a.global_position) < 14.0:
+				Campaign.state["talked"].append(_meet["key"])
+		_part()
+		return
+	if not quiet():
+		_meet["wait"] = 1.0
+		return
+	var l: Array = lines[i]
+	var who: String = {"a": a.id, "b": b.id}.get(l[0], l[0])
+	_meet["i"] = i + 1
+	_meet["wait"] = G.mission.say_time(l[1]) + 0.35
+	var near := G.nearest_player(a.global_position)
+	if near and near.global_position.distance_to(a.global_position) < 16.0:
+		G.main.say.rpc(who, l[1], false)
+		G.main.gesture.rpc(who)
+
+
+func _part() -> void:
+	for k: String in ["a", "b"]:
+		if is_instance_valid(_meet[k]):
+			_meet[k].busy = false
+	if is_instance_valid(_meet["w"]):
+		_meet["w"].go_home()
+	_meet = {}
+
+
+const JOBS := {"tomas": ["barricade_1", "barricade_4"], "ruth": ["stash", "bench"], "priya": ["medbench"], "owen": ["hub_generator", "bench"], "imani": ["stash"], "walt": ["stash"], "hattie": ["medbench"]}
+
+
+## Somebody remembers they had something to do.
+func _errand() -> void:
+	var who: Array = []
+	for n: Npc in G.npcs.values():
+		if _free(n) and JOBS.has(n.id):
+			who.append(n)
+	if who.is_empty():
+		return
+	var n: Npc = who.pick_random()
+	var it: Interactable = G.level.interactables.get(JOBS[n.id].pick_random())
+	if it == null:
+		return
+	var at := it.focus_point()
+	var on := NavigationServer3D.map_get_closest_point(n.get_world_3d().navigation_map, Vector3(at.x, n.global_position.y, at.z) + (n.global_position - at).normalized() * 0.8)
+	if on.distance_to(at) < 2.6:
+		n.visit(on, at, randf_range(9.0, 18.0))
+
+
+# --- Calm and trouble, for the group -------------------------------------------------------------
+
+func _company(dt: float) -> void:
+	_ally_t += dt
+	var hot: float = G.ai.intensity
+	if hot > 0.45 and G.ai.alive_count() > 7:
+		ally("many", 90.0)
+	if hot > 0.3:
+		_hot = 1.0
+	elif _hot > 0.0 and hot < 0.03:
+		_hot = 0.0
+		if quiet():
+			ally("calm", 60.0)
+	if _ally_t < 6.0 or hot > 0.05 or not quiet():
+		return
+	_ally_t = 0.0
+	var needs: Dictionary = G.ai.needs()
+	if needs["ammo"] > 0.75:
+		ally("ammo", 150.0)
+	elif needs["body"] > 0.6:
+		ally("weak", 150.0)
+
+
+## In the lull after a fight the world goes on without the players. Called by the director.
+func incident() -> void:
+	if G.mission.safe() or not quiet() or G.local == null:
+		return
+	var x: Dictionary = data["incidents"].pick_random()
+	if x["id"] == "thunder" and G.level.rain_node == null:
+		return
+	if x["id"] == Campaign.state.get("last_incident", ""):
+		return
+	Campaign.state["last_incident"] = x["id"]
+	var me := G.living()
+	if me.is_empty():
+		return
+	var from: Vector3 = me[0].global_position + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(38.0, 55.0) + Vector3.UP * 3.0
+	for i in int(x["n"]):
+		G.main.far_sound.rpc(x["sound"], from)
+		await get_tree().create_timer(float(x["gap"]) * randf_range(0.6, 1.5)).timeout
+	if x.has("pull"):
+		G.ai.noise(from, 45.0, 0, 1.5)
+	await get_tree().create_timer(0.9).timeout
+	if quiet() and G.main.playing and G.ai.intensity < 0.1:
+		for p: Player in G.players.values():
+			if p.bot and p.alive():
+				G.main.say.rpc(p.char_id, x["line"].pick_random(), false)
+				return

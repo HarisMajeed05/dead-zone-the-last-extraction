@@ -1,0 +1,21 @@
+extends Node
+## Loads every script so parse and type errors surface in one pass. usage: godot --headless --path . res://Tests/check_scripts.tscn
+
+
+func _ready() -> void:
+	var bad := 0
+	var n := 0
+	var todo := ["res://Source", "res://Tests"]
+	while not todo.is_empty():
+		var d: String = todo.pop_back()
+		for s in DirAccess.get_directories_at(d):
+			todo.append(d + "/" + s)
+		for f in DirAccess.get_files_at(d):
+			if f.ends_with(".gd"):
+				n += 1
+				var g: GDScript = load(d + "/" + f)
+				if g == null or not g.can_instantiate() and not g.is_abstract():
+					bad += 1
+					print("BAD ", d + "/" + f)
+	print("checked %d scripts, %d failed" % [n, bad])
+	get_tree().quit(1 if bad else 0)
