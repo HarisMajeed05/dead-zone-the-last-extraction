@@ -1,0 +1,217 @@
+extends LevelBase
+## Chapter 9: the gravel bar below the mill at first light. Landmark: the broken railway bridge.
+
+var _heli: Node3D
+var _rotors: Array[Node3D] = []
+var _heli_t := -1.0
+var _wind: AudioStreamPlayer3D
+const PAD := Vector3(6, 0.35, 14)
+
+
+func build() -> void:
+	title = "Riverside Landing"
+	ambience = "landing"
+	bounds = Rect2(-100, -100, 200, 200)
+	rough_amp = 0.4
+	edge_rise = 15.0
+	layer_paint = func(x: float, z: float) -> Color:
+		var bar := clampf((z + 14.0) / 10.0, 0.0, 1.0)
+		var wet := clampf((z - 24.0) / 7.0, 0.0, 1.0)
+		return Color((1.0 - bar) * 0.55, (1.0 - bar) * 0.45, wet, bar * (1.0 - wet * 0.6))
+	make_env({"sky": "kloofendal_misty_morning_puresky", "sky_energy": 1.1, "ambient_sky": 0.75, "sun_energy": 2.6, "sun_color": Color(1.0, 0.74, 0.5), "sun_pitch": -13.0, "sun_yaw": 128.0, "sun_blur": 2.0, "sun_size": 0.6,
+		"fog": 0.0032, "fog_color": Color(0.56, 0.54, 0.56), "sun_scatter": 0.5, "vol": 0.006, "wet": 0.45, "wind": 0.35, "saturation": 1.05, "contrast": 1.2, "dark": 0.1})
+	add_path([Vector2(-70, -60), Vector2(-46, -44), Vector2(-24, -28), Vector2(-8, -12)], 4.0, 5.0)
+	add_path([Vector2(66, -56), Vector2(48, -34), Vector2(30, -14)], 3.0, 5.0)
+	add_flat(Rect2(-90, -78, 180, 38), 6.0, 24.0)
+	add_flat(Rect2(-62, -10, 124, 34), 0.0, 10.0)
+	for i in 9:
+		add_flat(Rect2(-104 + i * 24.0, 37.0 + sin(i * 1.9) * 5.0, 14.0, 60), -2.6, 15.0 + cos(i * 2.3) * 4.0)
+	make_terrain(["brown_mud_leaves_01", "withered_grass", "brown_mud_02", "rocky_trail"], Vector4(0.33, 0.4, 0.3, 0.45), Color(0.66, 0.67, 0.64))
+	road([Vector2(-70, -60), Vector2(-46, -44), Vector2(-24, -28), Vector2(-8, -12)], 4.0, "gravel")
+	_river()
+	_bridge()
+	_camp()
+	_woods()
+	_gameplay()
+
+
+func _river() -> void:
+	water(Rect2(-100, 20, 200, 80), -0.55, -3.0, {"flow": Vector2(0.8, 0.1), "clarity": 1.6})
+	for i in 26:
+		var x := rng.randf_range(-90, 90)
+		prop("rock_moss_set_01", on_ground(x, rng.randf_range(26, 38), -0.25), rng.randf() * 360.0, {"part": "rock0%d" % (i % 6 + 1), "scale": rng.randf_range(0.7, 1.7)})
+	for i in 5:
+		prop("dead_tree_trunk_02", on_ground(-50 + i * 24.0, 23.0 + (i % 2) * 3.0, 0.1), 80.0 + i * 31.0, {"scale": 1.2, "cover": true})
+
+
+func _bridge() -> void:
+	var k := Kit.new(self, Vector3(52, 0, 24), 0.0, "RailBridge")
+	for i in 3:
+		var z := -30.0 + i * 24.0
+		k.box(Vector3(0, 3.0, z), Vector3(5.0, 12.0, 3.0), "concrete_dirty")
+		k.box(Vector3(0, 9.2, z), Vector3(6.4, 0.7, 4.0), "concrete_dirty")
+	for s: float in [-1.0, 1.0]:
+		k.box(Vector3(2.4 * s, 10.3, -20), Vector3(0.3, 1.6, 44), "rust")
+		k.box(Vector3(2.4 * s, 14.2, -20), Vector3(0.3, 0.3, 44), "rust", {"solid": false})
+		for i in 12:
+			var z := -42.0 + i * 4.0
+			k.box(Vector3(2.4 * s, 12.2, z), Vector3(0.22, 4.0, 0.22), "rust", {"solid": false})
+			if i < 11:
+				k.pipe(Vector3(2.4 * s, 10.8 if i % 2 else 14.1, z), Vector3(2.4 * s, 14.1 if i % 2 else 10.8, z + 4.0), 0.09, "rust", 6)
+	k.box(Vector3(0, 9.8, -20), Vector3(5.0, 0.3, 44), "planks_grey")
+	# The span that went into the water.
+	for s: float in [-1.0, 1.0]:
+		k.box(Vector3(2.4 * s, 4.6, 12), Vector3(0.3, 1.6, 26), "rust", {"pitch": 26.0})
+	k.box(Vector3(0, 4.0, 12), Vector3(5.0, 0.3, 26), "planks_grey", {"pitch": 26.0})
+	k.commit(static_root)
+	landmark("Railway bridge", Vector3(52, 12, 10))
+
+
+func _camp() -> void:
+	# What the shelter carried down: bus, blankets, one chair.
+	var b := Kit.new(self, on_ground(-30, -17, 0.05), 32.0, "SchoolBus")
+	bus(b, Color(0.55, 0.4, 0.08))
+	b.commit(static_root)
+	for i in 3:
+		var t := Kit.new(self, on_ground(-18 + i * 7.0, -2.0 + (i % 2) * 3.0, 0.02), 14.0 * i, "Shelter%d" % i)
+		for sx: float in [-1.6, 1.6]:
+			t.pipe(Vector3(sx, 0, -1.4), Vector3(sx, 2.1, -1.4), 0.03, "wood", 6, true)
+			t.pipe(Vector3(sx, 0, 1.4), Vector3(sx, 1.5, 1.4), 0.03, "wood", 6, true)
+		t.box(Vector3(0, 1.85, 0), Vector3(3.6, 0.03, 3.2), ["cloth_drab", "cloth_blue", "cloth_red"][i], {"solid": false, "pitch": 11.5})
+		t.commit(static_root)
+		prop("cardboard_box_01", on_ground(-18.6 + i * 7.0, -2.2 + (i % 2) * 3.0, 0.02), i * 40.0)
+		prop("vintage_suitcase", on_ground(-17.4 + i * 7.0, -2.8 + (i % 2) * 3.0, 0.02), i * 70.0)
+	Builders.campfire(self, -8.0, 4.0)
+	prop("painted_wooden_chair_01", on_ground(-9.6, 5.8, 0.0), 140.0)
+	for q: Array in [["wooden_military_crate", -2, -8, 10], ["wooden_military_crate", 16, 4, 80], ["wooden_crate_02", 18, 6, 20], ["wooden_crate_01", -24, 10, 40], ["wooden_military_crate", -20, 14, 95], ["concrete_road_barrier", 4, -4, 5], ["concrete_road_barrier", 24, -2, 60], ["wooden_barrels_01", -14, 12, 0], ["portable_searchlight", 9, 0, 160], ["portable_generator", 11, -1.4, 20]]:
+		prop(q[0], on_ground(q[1], q[2], 0.0), q[3], {"cover": true})
+	container("ammunition crate", "military", on_ground(-3.8, -7.4), 15.0, "old_military_crate", {"up": 0.4, "id": "ld_ammo_1"})
+	container("ammunition crate", "military", on_ground(20, 9.4), 60.0, "old_military_crate", {"up": 0.4, "id": "ld_ammo_2"})
+	container("Priya's bag", "medical", on_ground(-11, -4.2), 0.0, "medical_box", {"up": 0.3, "id": "ld_med"})
+
+
+static func bus(k: Kit, c: Color) -> void:
+	## An eleven metre school bus along local X, front toward +X.
+	var body := Mats.plain(c, 0.5, 0.0)
+	k.box(Vector3(0, 0.95, 0), Vector3(10.4, 0.7, 2.4), body)
+	k.box(Vector3(-0.4, 2.45, 0), Vector3(9.6, 0.5, 2.4), body)
+	k.box(Vector3(-0.4, 2.74, 0), Vector3(9.3, 0.12, 2.1), "trim_white", {"solid": false})
+	k.box(Vector3(-0.4, 1.75, 0), Vector3(9.4, 0.95, 2.28), "glass_dark")
+	for i in 9:
+		for s: float in [-1.0, 1.0]:
+			k.box(Vector3(-5.1 + i * 1.18, 1.75, 1.17 * s), Vector3(0.12, 0.95, 0.06), body, {"solid": false})
+	k.box(Vector3(5.5, 1.0, 0), Vector3(1.0, 0.8, 2.1), body)
+	for s: float in [-1.0, 1.0]:
+		k.box(Vector3(-0.4, 1.12, 1.21 * s), Vector3(9.6, 0.09, 0.03), "black", {"solid": false})
+		k.box(Vector3(6.02, 1.0, 0.75 * s), Vector3(0.04, 0.24, 0.3), "white_clean", {"solid": false})
+		for x: float in [-3.4, 3.7]:
+			k.pipe(Vector3(x, 0.5, 0.85 * s), Vector3(x, 0.5, 1.22 * s), 0.5, "black", 18)
+			k.pipe(Vector3(x, 0.5, 1.2 * s), Vector3(x, 0.5, 1.24 * s), 0.24, "steel", 12)
+		k.text("GREYWOOD COUNTY SCHOOLS", Vector3(-0.4, 2.45, 1.22 * s), 0.0 if s > 0 else 180.0, 0.3, Color(0.05, 0.05, 0.05), 0.0, Builders.SIGN_FONT)
+
+
+func _woods() -> void:
+	var keep := func(_x: float, z: float) -> bool: return z < -18.0
+	forest(bounds, 4.6, ["fir_a", "fir_b", "fir_c", "bare_a"], {"clear": 3.0, "density": 0.78, "keep": keep})
+	forest(bounds, 6.0, ["fir_small"], {"clear": 2.4, "density": 0.4, "keep": keep})
+	var far := func(_x: float, z: float) -> bool: return z > 84.0
+	forest(bounds, 4.0, ["fir_a", "fir_b"], {"clear": 0.0, "density": 0.95, "keep": far})
+	undergrowth(Rect2(-90, -90, 180, 80), 1.5, {"clear": 0.4})
+	for i in 10:
+		prop("rock_face_01", on_ground(-94 + (i % 2) * 188.0, -60 + i * 15.0, -1.2), i * 70.0, {"scale": 1.2})
+
+
+func _gameplay() -> void:
+	mark("start", on_ground(-46, -42, 0.2), -140)
+	mark("start_2", on_ground(-48, -43, 0.2), -140)
+	mark("start_3", on_ground(-47, -45.5, 0.2), -140)
+	mark("start_4", on_ground(-50, -45, 0.2), -140)
+	mark("bar_cp", Vector3(0, 0.3, 4), 180)
+	zone("bar", Vector3(2, 3, 6), Vector3(52, 12, 28))
+	for q: Array in [["flare_1", -30, 12], ["flare_2", 36, 10], ["flare_3", 4, 25]]:
+		var g := on_ground(q[1], q[2])
+		prop("Barrel_01", g, 0.0, {"cover": true})
+		interact(q[0], "use", "Light the marker", g + Vector3.UP * 0.9, {"hold": 1.6, "enabled": false, "data": {"power": q[0], "noise": 20.0, "sfx": "ignite"}})
+		lamp(g + Vector3.UP * 1.5, Color(1.0, 0.25, 0.12), 6.0, 15.0, {"group": q[0], "on": false, "shadow": true, "flicker": 0.3})
+		glow_box(g + Vector3.UP * 1.0, Vector3(0.3, 0.22, 0.3), Color(1.0, 0.35, 0.15), 9.0, q[0], false)
+	npc("ruth", on_ground(-3, 7, 0.05), 200.0)
+	npc("hattie", on_ground(-9.6, 5.9, 0.05), 150.0, {"clip": "sit"})
+	npc("owen", on_ground(-10.8, 6.8, 0.05), 130.0, {"if": "flag:owen_safe"})
+	npc("imani", on_ground(-13.5, -1.0, 0.05), 160.0)
+	npc("tomas", on_ground(2.0, -5.6, 0.05), 0.0)
+	npc("priya", on_ground(-11.8, -3.2, 0.05), 30.0)
+	npc("walt", on_ground(-6, 8.6, 0.05), 190.0, {"if": "flag:walt_joined"})
+	note("ld_list", on_ground(-1.8, -7.8, 1.02), 20.0)
+	var sets := [[["shambler", -36, -34], ["shambler", -30, -38], ["shambler", 34, -24], ["runner", -52, -22]], [["runner", 44, -30], ["shambler", -20, -36], ["shambler", 26, -30], ["shambler", 56, -14], ["howler", 38, -40]],
+		[["armored", -28, -34], ["runner", 52, -24], ["shambler", 8, -34], ["shambler", 30, -28], ["runner", -56, -16]], [["shambler", -40, -32], ["runner", 10, -36], ["runner", 48, -30], ["shambler", 24, -30], ["shambler", -14, -34], ["armored", 40, -28]]]
+	for i in 4:
+		for q: Array in sets[i]:
+			spawn("last_%d" % (i + 1), q[0], on_ground(q[1], q[2], 0.1), {"alert": true})
+	for q: Array in [[-60, -30], [60, -30], [0, -44]]:
+		director_points.append(on_ground(q[0], q[1], 0.1))
+
+
+func on_event(what: String) -> void:
+	if what == "helicopter" and _heli == null:
+		_heli = _make_heli()
+		add_child(_heli)
+		_heli_t = 0.0
+		_process(0.0)
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	if _heli_t < 0.0:
+		return
+	_heli_t += delta
+	for i in _rotors.size():
+		_rotors[i].rotation.y += delta * 24.0 if i == 0 else 0.0
+		_rotors[i].rotation.x += delta * 30.0 if i == 1 else 0.0
+	var t := clampf(_heli_t / 11.0, 0.0, 1.0)
+	var e := 1.0 - pow(1.0 - t, 3.0)
+	_heli.position = Vector3(70, 46, 120).lerp(PAD, e) + Vector3(0, sin(t * PI) * 5.0, 0)
+	_heli.rotation = Vector3(-0.28 * sin(t * PI), lerpf(-0.6, -1.9, e), 0.12 * sin(t * PI))
+
+
+func _make_heli() -> Node3D:
+	var k := Kit.new(self, Vector3.ZERO, 0.0, "Relief2")
+	var skin := Mats.plain(Color(0.2, 0.24, 0.2), 0.55, 0.1)
+	k.box(Vector3(0, 1.6, 0), Vector3(2.4, 1.9, 5.6), skin)
+	k.box(Vector3(0, 1.35, -3.5), Vector3(2.0, 1.2, 1.6), skin)
+	k.box(Vector3(0, 2.1, -3.1), Vector3(1.9, 0.9, 1.5), "glass_dark", {"pitch": -22.0, "solid": false})
+	k.box(Vector3(0, 2.75, 0.3), Vector3(1.5, 0.6, 3.4), skin)
+	k.box(Vector3(0, 2.0, 5.4), Vector3(0.55, 0.7, 6.0), skin)
+	k.box(Vector3(0, 3.1, 8.2), Vector3(0.16, 2.2, 0.9), skin, {"pitch": 18.0, "solid": false})
+	k.box(Vector3(1.22, 1.6, 0.4), Vector3(0.05, 1.5, 1.9), "black", {"solid": false})
+	k.box(Vector3(-1.22, 1.6, 0.4), Vector3(0.05, 1.5, 1.9), "black", {"solid": false})
+	for s: float in [-1.0, 1.0]:
+		k.pipe(Vector3(1.2 * s, 0.1, -2.4), Vector3(1.2 * s, 0.1, 2.4), 0.07, "steel", 8)
+		for z: float in [-1.4, 1.4]:
+			k.pipe(Vector3(1.2 * s, 0.1, z), Vector3(0.7 * s, 0.8, z), 0.05, "steel", 6)
+		k.text("RELIEF 2", Vector3(1.23 * s, 1.9, -1.6), 90.0 * s, 0.5, Color(0.85, 0.85, 0.8), 0.0, Builders.SIGN_FONT)
+	var h := k.commit(self)
+	remove_child(h)
+	for i in 2:
+		var r := Node3D.new()
+		r.position = Vector3(0, 3.2, 0.2) if i == 0 else Vector3(0.2, 3.7, 8.4)
+		h.add_child(r)
+		_rotors.append(r)
+		for b in 2 if i == 0 else 2:
+			var m := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(11.4, 0.05, 0.34) if i == 0 else Vector3(0.05, 2.0, 0.18)
+			m.mesh = bm
+			m.material_override = Mats.surf("black")
+			if i == 0:
+				m.rotation.y = b * PI * 0.5
+			else:
+				m.rotation.x = b * PI * 0.5
+			r.add_child(m)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.95, 0.85)
+	l.light_energy = 3.0
+	l.omni_range = 14.0
+	l.position = Vector3(0, 0.4, -3.5)
+	h.add_child(l)
+	_wind = Sfx.loop_on(h, "loop_rotor", 0.0, 8.0, 160.0)
+	return h

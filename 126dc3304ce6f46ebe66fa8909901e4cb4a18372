@@ -1,0 +1,386 @@
+extends Node
+## Runs the on-device models that sit in the "ai" folder beside the game: one that writes, one that speaks.
+## Everything stays on this computer. If the folder, the memory or the process is missing, the game simply plays without it.
+
+signal ready_changed
+
+const VOICES := {"mara": "af_sarah", "eli": "am_puck", "jonah": "am_michael", "nadia": "af_kore", "wren": "bm_george", "ruth": "af_aoede", "tomas": "am_liam", "imani": "af_bella",
+	"hattie": "bf_emma", "priya": "af_nova", "walt": "am_echo", "owen": "am_onyx", "decker": "am_eric", "gil": "am_fenrir", "june": "af_river", "del": "am_adam", "marnie": "af_jessica", "dunn": "bm_lewis"}
+const MEN := ["am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx", "bm_fable", "bm_george", "bm_lewis"]
+const WOMEN := ["af_alloy", "af_bella", "af_jessica", "af_nova", "af_river", "af_sky", "bf_alice", "bf_emma", "bf_isabella", "bf_lily"]
+## Words that mark Roman Urdu or Hindi. The voice model only pronounces English, so those replies stay as text.
+const NOT_ENGLISH := ["hai", "hain", "nahi", "nahin", "mein", "mujhe", "tum", "aap", "kya", "kyun", "hum", "yeh", "woh", "wahan", "yahan", "raha", "rahi", "gaya", "karo", "bhi", "aur", "lekin", "toh", "abhi", "tha", "thi", "mera", "hamare", "apna", "apni", "apne", "bohat", "bahut"]
+const PIDS := "user://ai_processes.json"
+
+var folder := ""
+## name -> {pid, port, ready, tries}
+var _srv := {}
+var _key := ""
+var _queue: Array[Dictionary] = []
+var _running := 0
+var _voice_busy := false
+var _voice_seq := 0
+var _spoken := {}
+var _slow := 0
+var gave_up := false
+var _poll := 0.0
+var last_ms := 0
+var model_name := ""
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	folder = _find()
+	_sweep()
+	Settings.changed.connect(apply)
+	if wanted():
+		start()
+
+
+func _find() -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--ai-dir="):
+			return a.trim_prefix("--ai-dir=")
+	if Settings.is_mobile or OS.has_feature("editor"):
+		return ""
+	var d := OS.get_executable_path().get_base_dir().path_join("ai")
+	return d if FileAccess.file_exists(d.path_join("llama-server.exe")) else ""
+
+
+func installed() -> bool:
+	return folder != "" and FileAccess.file_exists(folder.path_join("llama-server.exe")) and _brain() != ""
+
+
+## The model needs about four gigabytes to itself. A computer that has eight in all keeps them for the game.
+func roomy() -> bool:
+	var m := OS.get_memory_info()
+	return int(m.get("physical", 0)) > 11000000000
+
+
+func wanted() -> bool:
+	return installed() and roomy() and Settings.getv("privacy", "ai_local") and (DisplayServer.get_name() != "headless" or OS.get_cmdline_user_args().has("--ai"))
+
+
+## The larger model when it is there and chosen, otherwise whichever exists.
+func _brain() -> String:
+	var order := ["brain_large.gguf", "brain.gguf"] if Settings.getv("privacy", "ai_size") == "large" else ["brain.gguf", "brain_large.gguf"]
+	for f: String in order:
+		if FileAccess.file_exists(folder.path_join(f)):
+			return f
+	return ""
+
+
+# --- Processes ----------------------------------------------------------------------------------
+
+## Follows the switch in Settings.
+func apply() -> void:
+	if gave_up and Settings.getv("privacy", "ai_local"):
+		return
+	gave_up = false
+	_slow = 0
+	if wanted():
+		start()
+	elif not _srv.is_empty():
+		stop()
+
+
+func start() -> void:
+	if not _srv.is_empty() or not installed():
+		return
+	_key = Marshalls.raw_to_base64(Crypto.new().generate_random_bytes(24)).replace("/", "a").replace("+", "b").replace("=", "")
+	model_name = _brain()
+	var log_dir := ProjectSettings.globalize_path("user://")
+	_launch("brain", ["-m", folder.path_join(model_name), "-c", "8192", "-np", "1", "--reasoning", "off", "--log-file", log_dir.path_join("ai_brain.log")] + (["-ngl", "0", "-t", str(clampi(OS.get_processor_count() / 3, 2, 6))] if Settings.getv("privacy", "ai_where") == "cpu" else []))
+	if FileAccess.file_exists(folder.path_join("voice.gguf")) and FileAccess.file_exists(folder.path_join("voice_mm.gguf")):
+		# Speech stays on the processor so the picture never stutters for it.
+		_launch("voice", ["-m", folder.path_join("voice.gguf"), "-mm", folder.path_join("voice_mm.gguf"), "-ngl", "0", "-mmdev", "none", "-t", str(clampi(OS.get_processor_count() / 3, 2, 6)), "--log-file", log_dir.path_join("ai_voice.log")])
+
+
+func _launch(id: String, args: Array) -> void:
+	var probe := TCPServer.new()
+	if probe.listen(0, "127.0.0.1") != OK:
+		return
+	var port := probe.get_local_port()
+	probe.stop()
+	var all := PackedStringArray(["--host", "127.0.0.1", "--port", str(port), "--offline", "--no-ui", "--sleep-idle-seconds", "600", "-lv", "1"])
+	for x in args:
+		all.append(str(x))
+	# The key travels by environment, so it never shows in a process list.
+	OS.set_environment("LLAMA_API_KEY", _key)
+	var pid := OS.create_process(folder.path_join("llama-server.exe"), all)
+	OS.unset_environment("LLAMA_API_KEY")
+	if pid > 0:
+		_srv[id] = {"pid": pid, "port": port, "ready": false, "t": 0.0}
+		_remember()
+
+
+func stop() -> void:
+	for s: Dictionary in _srv.values():
+		if OS.is_process_running(s["pid"]):
+			OS.kill(s["pid"])
+	_srv.clear()
+	_queue.clear()
+	_remember()
+	ready_changed.emit()
+
+
+func _remember() -> void:
+	var f := FileAccess.open(PIDS, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(_srv.values().map(func(s: Dictionary) -> Dictionary: return {"pid": s["pid"], "port": s["port"], "key": _key})))
+
+
+## After a crash the helpers can outlive the game. Only a process that answers to last session's private key is ours to close.
+func _sweep() -> void:
+	if not FileAccess.file_exists(PIDS):
+		return
+	var old: Variant = JSON.parse_string(FileAccess.get_file_as_string(PIDS))
+	DirAccess.remove_absolute(PIDS)
+	if not old is Array:
+		return
+	for o: Variant in old:
+		if o is Dictionary and OS.is_process_running(int(o.get("pid", 0))):
+			var r: Array = await _http(int(o["port"]), str(o["key"]), "/v1/models", "", 2.0)
+			if r[0] == 200 and r[2].get_string_from_utf8().contains(".gguf"):
+				OS.kill(int(o["pid"]))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		for s: Dictionary in _srv.values():
+			OS.kill(s["pid"])
+		_srv.clear()
+		if what == NOTIFICATION_WM_CLOSE_REQUEST and FileAccess.file_exists(PIDS):
+			DirAccess.remove_absolute(PIDS)
+
+
+func thinking() -> bool:
+	return _srv.has("brain") and _srv["brain"]["ready"]
+
+
+func speaking() -> bool:
+	return _srv.has("voice") and _srv["voice"]["ready"] and Settings.getv("privacy", "ai_voice")
+
+
+func status() -> String:
+	if not installed():
+		return "Not installed. The game plays the same without it."
+	if not roomy():
+		return "Off. This computer has too little memory for it, so survivors use their written lines."
+	if gave_up:
+		return "Stopped. This computer was too slow for it, so survivors use their written lines."
+	if _srv.is_empty():
+		return "Off"
+	if not thinking():
+		return "Loading"
+	return "Running on this computer%s%s" % [", with voices" if _srv.has("voice") and _srv["voice"]["ready"] else "", "" if last_ms == 0 else ". Last answer took %.1f seconds" % (last_ms / 1000.0)]
+
+
+func _process(delta: float) -> void:
+	_poll -= delta
+	if _poll <= 0.0 and not _srv.is_empty():
+		_poll = 1.0
+		for id: String in _srv.keys():
+			_check(id)
+	if _running == 0 and not _queue.is_empty() and thinking():
+		_serve(_queue.pop_front())
+
+
+func _check(id: String) -> void:
+	var s: Dictionary = _srv[id]
+	s["t"] = float(s["t"]) + 1.0
+	if not OS.is_process_running(s["pid"]):
+		# One that cannot start on this machine is left alone rather than retried forever.
+		_srv.erase(id)
+		ready_changed.emit()
+		return
+	if s["ready"] or s.get("asking", false):
+		return
+	s["asking"] = true
+	var r: Array = await _http(s["port"], _key, "/health", "", 2.0)
+	if r[0] == 200 and id == "brain":
+		# The first answer builds the shaders and reads the standing rules, which can take half a minute. Nobody should wait for that one.
+		await _http(s["port"], _key, "/v1/chat/completions", JSON.stringify({"messages": [{"role": "system", "content": G.main.ai_talk._rules()}, {"role": "user", "content": "Hello."}], "max_tokens": 4, "cache_prompt": true}), 90.0)
+	s["asking"] = false
+	if not _srv.has(id):
+		return
+	if r[0] == 200:
+		s["ready"] = true
+		ready_changed.emit()
+	elif float(s["t"]) > 180.0:
+		OS.kill(s["pid"])
+
+
+# --- Requests ------------------------------------------------------------------------------------
+
+## Returns [status, headers, body]. status 0 means it never got there.
+func _http(port: int, key: String, path: String, body: String, timeout: float) -> Array:
+	var h := HTTPRequest.new()
+	h.timeout = timeout
+	h.body_size_limit = 16 * 1024 * 1024
+	add_child(h)
+	var err := h.request("http://127.0.0.1:%d%s" % [port, path], ["Content-Type: application/json", "Authorization: Bearer " + key], HTTPClient.METHOD_POST if body != "" else HTTPClient.METHOD_GET, body)
+	if err != OK:
+		h.queue_free()
+		return [0, [], PackedByteArray()]
+	var r: Array = await h.request_completed
+	h.queue_free()
+	return [r[1] if r[0] == HTTPRequest.RESULT_SUCCESS else 0, r[2], r[3]]
+
+
+## Asks the writing model. Returns the parsed JSON object, or {} on any trouble at all.
+## urgent requests (a person is waiting) go first and push idle chatter out of the queue.
+func think(messages: Array, schema: Dictionary, max_tokens := 110, urgent := true, heat := 0.8) -> Dictionary:
+	if not thinking():
+		return {}
+	if urgent:
+		for q: Dictionary in _queue.filter(func(x: Dictionary) -> bool: return not x["urgent"]):
+			_queue.erase(q)
+			q["done"].call({})
+	elif _running > 0 or not _queue.is_empty():
+		return {}
+	if _queue.size() > 3:
+		return {}
+	var box := [null]
+	var job := {"urgent": urgent, "body": {"messages": messages, "max_tokens": max_tokens, "temperature": heat, "top_p": 0.9, "cache_prompt": true,
+		"response_format": {"type": "json_schema", "json_schema": {"name": "reply", "strict": true, "schema": schema}}}, "done": func(v: Dictionary) -> void: box[0] = v}
+	_queue.append(job)
+	var end := Time.get_ticks_msec() + 25000
+	while box[0] == null and Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+	return box[0] if box[0] != null else {}
+
+
+func _serve(job: Dictionary) -> void:
+	_running += 1
+	var t := Time.get_ticks_msec()
+	var r: Array = await _http(_srv["brain"]["port"], _key, "/v1/chat/completions", JSON.stringify(job["body"]), 20.0)
+	_running -= 1
+	last_ms = Time.get_ticks_msec() - t
+	# A computer that cannot keep up is better off with the authored lines.
+	_slow = _slow + 1 if r[0] != 200 or last_ms > 14000 else 0
+	if _slow >= 3:
+		gave_up = true
+		stop.call_deferred()
+	job["done"].call(parse(r[2].get_string_from_utf8()) if r[0] == 200 else {})
+
+
+## The model's text is untrusted: it must be one JSON object inside a normal chat reply, or it is dropped.
+static func parse(raw: String) -> Dictionary:
+	var j := JSON.new()
+	if j.parse(raw) != OK or not j.data is Dictionary:
+		return {}
+	var ch: Variant = j.data.get("choices", [])
+	if not ch is Array or ch.is_empty() or not ch[0] is Dictionary or not ch[0].get("message") is Dictionary:
+		return {}
+	var c := str(ch[0]["message"].get("content", ""))
+	var a := c.find("{")
+	var b := c.rfind("}")
+	if a < 0 or b <= a or j.parse(c.substr(a, b - a + 1)) != OK or not j.data is Dictionary:
+		return {}
+	return j.data
+
+
+# --- Speech ---------------------------------------------------------------------------------------
+
+static func voice_for(who: String) -> String:
+	if VOICES.has(who):
+		return VOICES[who]
+	var d: Dictionary = Data.npcs.get(who, {})
+	var list: Array = WOMEN if d.get("sex", "m") == "f" else MEN
+	return list[absi(who.hash()) % list.size()]
+
+
+static func sounds_english(t: String) -> bool:
+	var n := 0
+	for w in t.to_lower().replace(",", " ").replace(".", " ").replace("?", " ").replace("!", " ").split(" ", false):
+		if w in NOT_ENGLISH:
+			n += 1
+	if n >= 2:
+		return false
+	for i in t.length():
+		if t.unicode_at(i) > 0x24F and not t.unicode_at(i) in [0x2018, 0x2019, 0x201C, 0x201D, 0x2013, 0x2014, 0x2026]:
+			return false
+	return true
+
+
+## Speaks a line nobody recorded. Returns {stream, curve} or {}.
+func voice(who: String, text: String) -> Dictionary:
+	if not speaking() or text.length() < 2 or not sounds_english(text):
+		return {}
+	var key := who + "|" + text
+	if _spoken.has(key):
+		return _spoken[key]
+	_voice_seq += 1
+	var seq := _voice_seq
+	while _voice_busy:
+		await get_tree().process_frame
+	# Only the newest line is worth waiting for.
+	if seq != _voice_seq or not speaking():
+		return {}
+	_voice_busy = true
+	var r: Array = await _http(_srv["voice"]["port"], _key, "/tts", JSON.stringify({"input": text.left(320), "voice": voice_for(who)}), 12.0)
+	_voice_busy = false
+	if r[0] != 200:
+		return {}
+	var out := decode(r[2])
+	if _spoken.size() > 24:
+		_spoken.clear()
+	if not out.is_empty():
+		_spoken[key] = out
+	return out
+
+
+## 16-bit mono WAV to a stream, plus a mouth curve in the format the recorded lines use: openness and width, 30 a second.
+static func decode(b: PackedByteArray) -> Dictionary:
+	if b.size() < 100 or b.slice(0, 4).get_string_from_ascii() != "RIFF":
+		return {}
+	var at := 12
+	var rate := 24000
+	var pcm := PackedByteArray()
+	while at + 8 <= b.size():
+		var id := b.slice(at, at + 4).get_string_from_ascii()
+		var n := b.decode_u32(at + 4)
+		if id == "fmt ":
+			if b.decode_u16(at + 8) != 1 or b.decode_u16(at + 10) != 1 or b.decode_u16(at + 22) != 16:
+				return {}
+			rate = b.decode_u32(at + 12)
+		elif id == "data":
+			pcm = b.slice(at + 8, mini(b.size(), at + 8 + n))
+			break
+		at += 8 + n + (n & 1)
+	if pcm.size() < rate / 5:
+		return {}
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = rate
+	s.data = pcm
+	var hop := int(rate / 30.0)
+	var frames := int(pcm.size() / 2.0 / hop)
+	var loud := PackedFloat32Array()
+	var edge := PackedFloat32Array()
+	var top := 0.001
+	for f in frames:
+		var e := 0.0
+		var z := 0
+		var was := 0
+		var cnt := 0
+		for i in range(f * hop, (f + 1) * hop, 6):
+			var v := pcm.decode_s16(i * 2)
+			e += float(v) * v
+			if (v > 0) != (was > 0):
+				z += 1
+			was = v
+			cnt += 1
+		var rms := sqrt(e / cnt) / 32768.0
+		top = maxf(top, rms)
+		loud.append(rms)
+		edge.append(float(z) / cnt)
+	var curve := PackedByteArray()
+	for f in frames:
+		# Hissing sounds are loud at the edges but the jaw stays nearly shut.
+		var hiss := clampf((edge[f] - 0.28) * 3.5, 0.0, 1.0)
+		var open := clampf(pow(loud[f] / top, 0.7) * 1.15 - 0.08, 0.0, 1.0) * (1.0 - hiss * 0.75)
+		curve.append(int(open * 255.0))
+		curve.append(int(clampf(0.25 + edge[f] * 2.4, 0.0, 1.0) * 255.0))
+	return {"stream": s, "curve": curve, "length": pcm.size() / 2.0 / rate}
