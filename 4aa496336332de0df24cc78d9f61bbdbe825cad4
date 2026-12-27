@@ -1,0 +1,93 @@
+class_name Face
+extends RefCounted
+## Blinks, mouth movement from recorded speech, and expressions, through the body's blend shapes.
+
+var _mesh: MeshInstance3D
+var _id := {}
+var _w := {}
+var _curve := PackedByteArray()
+var _t := 0.0
+var _blink_t := 0.0
+var _next := 1.0
+var _shape := 0.0
+## Resting expression. Keys are blend shapes, values 0 to 1.
+var mood := {}
+## 0 calm, 1 full snarl. Infected only.
+var rage := 0.0
+var dead := false
+var _rage := 0.0
+## How open the mouth is while speaking, 0 to 1. Drives gestures.
+var loud := 0.0
+
+
+func _init(mesh: MeshInstance3D) -> void:
+	_mesh = mesh
+	for i in mesh.mesh.get_blend_shape_count():
+		var n := String(mesh.mesh.get_blend_shape_name(i))
+		_id[n] = mesh.find_blend_shape_by_name(n)
+		_w[n] = 0.0
+	_next = randf_range(0.5, 4.0)
+	_shape = randf() * 10.0
+
+
+func speak(key: String) -> void:
+	var c: String = Data.lips.get(key, "")
+	if c != "":
+		_curve = Marshalls.base64_to_raw(c)
+		_t = 0.0
+
+
+## A mouth curve made on the spot, in the same format as the recorded ones.
+func follow(curve: PackedByteArray) -> void:
+	_curve = curve
+	_t = 0.0
+
+
+func talking() -> bool:
+	return not _curve.is_empty()
+
+
+func update(delta: float) -> void:
+	if _id.is_empty():
+		return
+	var to := {}
+	for k: String in mood:
+		to[k] = mood[k]
+	_shape += delta
+	loud = 0.0
+	if _id.has("snarl"):
+		_rage = move_toward(_rage, rage, delta * 4.0)
+		to["snarl"] = _rage * (0.75 + 0.25 * sin(_shape * 9.0))
+		to["open"] = (1.0 - _rage) * (0.22 + 0.16 * sin(_shape * 1.3)) if not dead else 0.45
+	elif talking():
+		_t += delta
+		var f := _t * 30.0
+		var i := int(f) * 2
+		if i + 3 >= _curve.size():
+			_curve = PackedByteArray()
+		else:
+			var k := f - int(f)
+			var o := lerpf(_curve[i], _curve[i + 2], k) / 255.0
+			var w := lerpf(_curve[i + 1], _curve[i + 3], k) / 255.0
+			loud = o
+			to["open"] = o * lerpf(1.0, 0.62, w)
+			to["wide"] = o * w * 0.9 + float(to.get("wide", 0.0))
+			to["round"] = o * clampf(0.75 - w * 1.6, 0.0, 0.6)
+			to["press"] = clampf(0.35 - o * 4.0, 0.0, 0.35)
+			# Emphasis lifts the brows a little.
+			to["brow_up"] = maxf(float(to.get("brow_up", 0.0)), clampf(o - 0.72, 0.0, 0.28) * 1.6)
+	_next -= delta
+	if _next <= 0.0:
+		_next = randf_range(2.2, 5.6) if randf() > 0.16 else 0.28
+		_blink_t = 0.16
+	_blink_t = maxf(0.0, _blink_t - delta)
+	var shut := 1.0 if dead else sin(_blink_t / 0.16 * PI)
+	for n: String in _id:
+		var v: float
+		if n == "blink":
+			v = shut * (0.8 if dead else 1.0)
+		else:
+			v = lerpf(_w[n], float(to.get(n, 0.0)), minf(1.0, delta * (26.0 if talking() else 9.0)))
+		if absf(v - _w[n]) > 0.002 or (v == 0.0 and _w[n] != 0.0):
+			_w[n] = v
+			_mesh.set_blend_shape_value(_id[n], v)
