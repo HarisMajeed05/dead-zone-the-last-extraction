@@ -1,0 +1,56 @@
+class_name SurvivorView
+extends SubViewportContainer
+## A lit character preview for menus.
+
+var _vp := SubViewport.new()
+var _vis: CharacterVisual
+var _id := ""
+
+
+func _init() -> void:
+	stretch = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _ready() -> void:
+	_vp.own_world_3d = true
+	_vp.transparent_bg = true
+	_vp.msaa_3d = Viewport.MSAA_4X
+	add_child(_vp)
+	var c := Camera3D.new()
+	c.fov = 27.0
+	c.position = Vector3(0, 1.18, -3.7)
+	c.rotation.y = PI
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0, 0, 0, 0)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.55, 0.62, 0.66)
+	e.ambient_light_energy = 0.35
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	c.environment = e
+	_vp.add_child(c)
+	for l: Array in [[Vector3(-32, 215, 0), Color(1.0, 0.86, 0.68), 2.3], [Vector3(-20, 20, 0), Color(0.6, 0.75, 1.0), 2.2], [Vector3(-8, 120, 0), Color(0.6, 0.7, 0.75), 0.4]]:
+		var d := DirectionalLight3D.new()
+		d.rotation_degrees = l[0]
+		d.light_color = l[1]
+		d.light_energy = l[2]
+		d.shadow_enabled = l[2] > 2.2
+		_vp.add_child(d)
+
+
+func show_model(id: String) -> void:
+	if id == _id:
+		return
+	_id = id
+	if _vis:
+		_vis.queue_free()
+	_vis = CharacterVisual.new()
+	_vp.add_child(_vis)
+	_vis.setup(id, "human")
+	_vis.rotation.y = 0.28
+
+
+func _process(delta: float) -> void:
+	if _vis and is_visible_in_tree():
+		_vis.locomote(delta, 0.0, false)
