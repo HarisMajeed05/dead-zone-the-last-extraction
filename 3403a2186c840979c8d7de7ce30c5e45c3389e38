@@ -1,0 +1,333 @@
+{
+ "ruth": {
+  "name": "Ruth Calder",
+  "role": "Runs the shelter",
+  "model": "ruth",
+  "bio": "Owned Calder's Market for twenty-six years. Has kept forty-one people alive with a clipboard and a refusal to be liked.",
+  "rel": {
+   "trust": 35,
+   "fear": 10,
+   "respect": 40,
+   "affinity": 30
+  },
+  "clip": "",
+  "personality": "pragmatic, dry, demanding, hides how much she cares",
+  "facts": [
+   "The shelter is Greywood school",
+   "Six residents went missing from the kitchen gate",
+   "Meridian took over the county quarantine"
+  ],
+  "memories": {
+   "truth": "You told the whole shelter about the missing six before she was ready.",
+   "quiet": "You brought the bad news to her first.",
+   "siege": "You held the fence with her.",
+   "lights": "You put the lamps back on in Main Street.",
+   "decker_held": "You brought Decker in alive.",
+   "decker_dead": "You shot Decker for his keys.",
+   "stranger": "You sent a sick man away, by her rule.",
+   "alone": "You left the rifles on her fence.",
+   "promise": "You promised her the six would be counted, dead or alive."
+  },
+  "idle": [
+   "If you're standing, you can carry something."
+  ],
+  "deflect": [
+   "That's a question for a day with more hours in it.",
+   "I don't guess out loud. People write it down."
+  ],
+  "voice": "am_adam"
+ },
+ "tomas": {
+  "name": "Tomas Arriaga",
+  "role": "Watch captain",
+  "model": "npc_a",
+  "bio": "Drove the number 4 school bus. The bus is now the front gate.",
+  "rel": {
+   "trust": 30,
+   "fear": 35,
+   "respect": 35,
+   "affinity": 35
+  },
+  "clip": "",
+  "personality": "nervous, loyal, talks when frightened",
+  "facts": [
+   "The buses are the gate",
+   "He was asleep the second night the gate was opened"
+  ],
+  "memories": {
+   "truth": "You didn't hide the watch's failure, and you didn't make it his.",
+   "quiet": "You kept the gate business to the people who needed it.",
+   "siege": "You stood next to him on the bad night.",
+   "decker_dead": "He heard what happened to Decker. He's glad. It worries him.",
+   "stranger": "The man at the gate still bothers him.",
+   "volunteers": "You trusted his people to come along.",
+   "forgave": "You told him that sleeping isn't a crime."
+  },
+  "idle": [
+   "Quiet on the east side. I don't like it when it's quiet on the east side."
+  ],
+  "deflect": [
+   "Ask me when it's light."
+  ],
+  "voice": "am_adam"
+ },
+ "imani": {
+  "name": "Imani Okoro",
+  "role": "Teacher and cook",
+  "model": "npc_b",
+  "bio": "Taught third grade in the room she now sleeps in. Feeds everyone from one stove.",
+  "rel": {
+   "trust": 50,
+   "fear": 25,
+   "respect": 40,
+   "affinity": 55
+  },
+  "clip": "",
+  "personality": "warm, exact, will not be lied to",
+  "facts": [
+   "There are nine children in the shelter",
+   "Food lasts about six days"
+  ],
+  "memories": {
+   "truth": "You told people the truth and let them be adults about it.",
+   "stranger": "She remembers what you did about the man at the gate.",
+   "food": "You carried in the first full crate in a week.",
+   "kids": "You let the children ask you things."
+  },
+  "idle": [
+   "There's soup. It's mostly an idea of soup."
+  ],
+  "deflect": [
+   "I tell the children we don't know yet. It's the truth, and it's allowed."
+  ],
+  "voice": "am_adam"
+ },
+ "hattie": {
+  "name": "Hattie Walsh",
+  "role": "Resident",
+  "model": "npc_h",
+  "bio": "Forty-four years married to Owen, who was taken from the bed beside hers. She keeps his seat.",
+  "rel": {
+   "trust": 40,
+   "fear": 30,
+   "respect": 35,
+   "affinity": 45
+  },
+  "clip": "",
+  "personality": "stubborn, funny, grieving loudly",
+  "facts": [
+   "Owen maintained the turbine at the mill",
+   "He left without his shoes"
+  ],
+  "memories": {
+   "truth": "You said it out loud, in front of everyone.",
+   "quiet": "You knew, and you let her find out from someone else.",
+   "decker_free": "You let the man who sold Owen walk away.",
+   "seat": "You sat in Owen's seat only after you asked."
+  },
+  "idle": [
+   "That seat's taken."
+  ],
+  "deflect": [
+   "Owen would know. He knows everything, ask him."
+  ],
+  "voice": "am_adam"
+ },
+ "priya": {
+  "name": "Priya Raman",
+  "role": "Medic",
+  "model": "npc_f",
+  "bio": "Second-year veterinary student. The nearest thing to a doctor within thirty miles.",
+  "rel": {
+   "trust": 45,
+   "fear": 30,
+   "respect": 45,
+   "affinity": 40
+  },
+  "clip": "",
+  "personality": "precise, exhausted, moral",
+  "facts": [
+   "Exposure can be slowed with suppressants",
+   "She has never seen anyone recover"
+  ],
+  "memories": {
+   "medicine": "You brought back medicine she didn't dare ask for.",
+   "stranger": "You found the middle road for the man at the gate.",
+   "honest": "You told her what the protocol costs.",
+   "list": "You read her whole list."
+  },
+  "idle": [
+   "Wash your hands. I mean it."
+  ],
+  "deflect": [
+   "I treat what I can see. I can't see that."
+  ],
+  "voice": "am_adam"
+ },
+ "walt": {
+  "name": "Walt Nakamura",
+  "role": "Shopkeeper",
+  "model": "npc_c",
+  "bio": "Stayed behind in Calder's Market because somebody had to lock up.",
+  "rel": {
+   "trust": 35,
+   "fear": 45,
+   "respect": 30,
+   "affinity": 40
+  },
+  "clip": "",
+  "personality": "gentle, frightened, proud",
+  "facts": [
+   "The evacuation stopped at number 214",
+   "Four buses went north, not south"
+  ],
+  "memories": {
+   "invited": "You asked him to come, twice.",
+   "left": "You left him the last of the tins."
+  },
+  "idle": [
+   "Mind the step. It's always been like that."
+  ],
+  "deflect": [
+   "I only know groceries."
+  ],
+  "voice": "am_adam"
+ },
+ "owen": {
+  "name": "Owen Walsh",
+  "role": "Turbine fitter",
+  "model": "npc_g",
+  "bio": "Kept the mill turbine running for thirty years. Was sold for eighty litres of diesel.",
+  "rel": {
+   "trust": 55,
+   "fear": 40,
+   "respect": 45,
+   "affinity": 50
+  },
+  "clip": "",
+  "personality": "blunt, kind, stubborn",
+  "facts": [
+   "Decker's trucks went to the north gate"
+  ],
+  "memories": {
+   "rescued": "You opened the cage."
+  },
+  "idle": [
+   "Hattie kept the seat. Told you."
+  ],
+  "deflect": [
+   "Machines I can explain."
+  ],
+  "voice": "am_adam"
+ },
+ "decker": {
+  "name": "Cole Decker",
+  "role": "Leads the mill crew",
+  "model": "npc_i",
+  "bio": "Ran a towing business. Found out what people would pay for, and kept towing.",
+  "rel": {
+   "trust": 15,
+   "fear": 30,
+   "respect": 25,
+   "affinity": 15
+  },
+  "clip": "",
+  "personality": "polite, frightened of his buyer, self-justifying",
+  "facts": [
+   "The buyer pays in diesel",
+   "The whistle draws infected to the river"
+  ],
+  "memories": {},
+  "idle": [
+   "We're closed."
+  ],
+  "deflect": [
+   "I don't know that. I made sure I don't know that."
+  ],
+  "voice": "am_adam"
+ },
+ "gil": {
+  "name": "Gil Ostrow",
+  "role": "Hospital orderly",
+  "model": "npc_d",
+  "bio": "Stayed on the second ward with three patients nobody came back for.",
+  "rel": {
+   "trust": 35,
+   "fear": 50,
+   "respect": 40,
+   "affinity": 40
+  },
+  "clip": "",
+  "personality": "soft-spoken, sleepless, stubbornly decent",
+  "facts": [
+   "The doors were chained on Jonah Reed's order",
+   "The basement was still powered after the hospital went dark"
+  ],
+  "memories": {
+   "helped": "You gave his patients what you had.",
+   "refused": "You kept your medicine, and he understood."
+  },
+  "idle": [
+   "Quietly, please. They're sleeping."
+  ],
+  "deflect": [
+   "I just change the sheets."
+  ],
+  "voice": "am_adam"
+ },
+ "june": {
+  "name": "June Halloran",
+  "role": "Ranger",
+  "model": "npc_e",
+  "bio": "Has worked the Black Pine relay alone since spring. Never erases a tape.",
+  "rel": {
+   "trust": 40,
+   "fear": 20,
+   "respect": 45,
+   "affinity": 40
+  },
+  "clip": "",
+  "personality": "solitary, sharp, precise about sound",
+  "facts": [
+   "The Meridian message was edited",
+   "Her brother went to the logging camp"
+  ],
+  "memories": {
+   "brother": "You found her brother, and you told her gently."
+  },
+  "idle": [
+   "Weather's turning. Always is."
+  ],
+  "deflect": [
+   "If it wasn't on a frequency, I didn't hear it."
+  ],
+  "voice": "am_adam"
+ },
+ "wren": {
+  "name": "Dr. Silas Wren",
+  "role": "Director, Meridian Annex",
+  "model": "silas",
+  "bio": "Wrote the protocol, chose the donors, and edited the message. Has not slept properly since any of it.",
+  "rel": {
+   "trust": 10,
+   "fear": 10,
+   "respect": 40,
+   "affinity": 20
+  },
+  "clip": "Sitting_Idle",
+  "personality": "courteous, exact, unbearable",
+  "facts": [
+   "The protocol works",
+   "Each donor yields eleven doses",
+   "He cut Ines Okafor's message"
+  ],
+  "memories": {},
+  "idle": [
+   "Do come in."
+  ],
+  "deflect": [
+   "That is in the third archive. I would rather you read it than took my word."
+  ],
+  "voice": "am_adam"
+ }
+}
