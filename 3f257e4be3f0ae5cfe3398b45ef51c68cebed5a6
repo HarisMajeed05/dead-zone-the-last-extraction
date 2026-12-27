@@ -1,0 +1,230 @@
+{
+ "id": "shelter_b",
+ "safe": true,
+ "ambient": 0.0,
+ "start": [
+  {
+   "do": "say",
+   "who": "hattie",
+   "text": "Owen Walsh, you absolute fool. Come here.",
+   "wait": 2,
+   "if": "flag:owen_safe"
+  },
+  {
+   "do": "say",
+   "who": "ruth",
+   "text": "Eight days I've been telling that woman he'd walk in. I didn't believe it once."
+  }
+ ],
+ "steps": [
+  {
+   "goals": [
+    {
+     "type": "use",
+     "text": "Fit the regulator to the generator",
+     "id": "hub_generator"
+    },
+    {
+     "type": "talk",
+     "text": "Report to Ruth",
+     "npc": "ruth"
+    }
+   ],
+   "on_start": [
+    {
+     "do": "npc",
+     "id": "ruth",
+     "tree": "ruth_quiet"
+    }
+   ],
+   "on_done": [
+    {
+     "do": "power",
+     "group": "hub_full"
+    },
+    {
+     "do": "say",
+     "who": "eli",
+     "text": "Regulator's in. That's the whole building. Heat, freezers, the works."
+    }
+   ]
+  },
+  {
+   "goals": [
+    {
+     "type": "talk",
+     "text": "Ask Priya about the hospital",
+     "npc": "priya"
+    }
+   ]
+  },
+  {
+   "goals": [
+    {
+     "type": "vote",
+     "text": "There is a man at the gate",
+     "id": "gate",
+     "options": [
+      {
+       "id": "admit",
+       "text": "Let the stranger in and have Mara examine him",
+       "hint": "He is feverish. It has been two days. He says his name when asked.",
+       "do": [
+        {
+         "do": "flag",
+         "name": "stranger_in"
+        },
+        {
+         "do": "rel",
+         "npc": "imani",
+         "delta": {
+          "trust": 8,
+          "affinity": 6
+         },
+         "mem": "stranger"
+        },
+        {
+         "do": "rel",
+         "npc": "tomas",
+         "delta": {
+          "trust": -6,
+          "fear": 8
+         },
+         "mem": "stranger"
+        },
+        {
+         "do": "stash",
+         "items": {
+          "suppressant": -1
+         }
+        }
+       ]
+      },
+      {
+       "id": "tent",
+       "text": "Give him a tent, a blanket and a watch outside the fence",
+       "hint": "Nobody is quite satisfied.",
+       "do": [
+        {
+         "do": "flag",
+         "name": "stranger_tent"
+        },
+        {
+         "do": "rel",
+         "npc": "tomas",
+         "delta": {
+          "trust": 4
+         },
+         "mem": "stranger"
+        },
+        {
+         "do": "rel",
+         "npc": "priya",
+         "delta": {
+          "respect": 5
+         },
+         "mem": "stranger"
+        }
+       ]
+      },
+      {
+       "id": "refuse",
+       "text": "Send him away with food",
+       "hint": "Ruth's rule since the first week.",
+       "do": [
+        {
+         "do": "rel",
+         "npc": "ruth",
+         "delta": {
+          "trust": 6
+         },
+         "mem": "stranger"
+        },
+        {
+         "do": "rel",
+         "npc": "imani",
+         "delta": {
+          "trust": -10
+         },
+         "mem": "stranger"
+        },
+        {
+         "do": "stash",
+         "items": {
+          "food": -2
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "on_start": [
+    {
+     "do": "say",
+     "who": "tomas",
+     "text": "Ruth! There's one at the gate, on his own. He's sick. He's still talking."
+    }
+   ]
+  },
+  {
+   "goals": [
+    {
+     "type": "reach",
+     "text": "Take the bus to the hospital when you are ready",
+     "zone": "bus",
+     "all": true,
+     "hint": "Craft suppressants in the medical room. The basement air is bad."
+    }
+   ],
+   "on_start": [
+    {
+     "do": "say",
+     "who": "nadia",
+     "text": "Before we go in there. I worked on Cohort B. I ran the assays. I told myself I didn't know where the plasma came from.",
+     "wait": 2
+    },
+    {
+     "do": "say",
+     "who": "mara",
+     "text": "Did you know?"
+    },
+    {
+     "do": "say",
+     "who": "nadia",
+     "text": "I knew not to ask."
+    }
+   ],
+   "checkpoint": true,
+   "cp": "yard"
+  }
+ ],
+ "side": [
+  {
+   "type": "talk",
+   "text": "Check on Hattie and Owen",
+   "id": "sb_walsh",
+   "npc": "hattie"
+  },
+  {
+   "type": "event",
+   "text": "Listen to Tomas",
+   "id": "sb_tomas",
+   "event": "tomas_done"
+  },
+  {
+   "type": "event",
+   "text": "Craft a spore suppressant",
+   "id": "sb_supp",
+   "event": "craft:suppressant",
+   "on_done": [
+    {
+     "do": "give",
+     "items": {
+      "medicine": 1
+     }
+    }
+   ]
+  }
+ ]
+}

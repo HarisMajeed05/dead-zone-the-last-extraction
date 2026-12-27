@@ -1,0 +1,369 @@
+extends Node
+## Host-owned inventories keyed by character, mirrored to their owner. Every request is validated here.
+
+signal changed(peer: int)
+
+const BASE_SLOTS := 16
+const EMPTY := {"slots": [], "fav": [], "weapons": {"primary": {}, "sidearm": {}, "melee": {}}, "upgrades": {}, "throw": "bottle"}
+var store: Dictionary = {}
+var _reload_seq: Dictionary = {}
+
+
+func of(peer: int) -> Dictionary:
+	var p: Player = G.players.get(peer)
+	if p == null:
+		return EMPTY
+	if not store.has(p.char_id):
+		store[p.char_id] = EMPTY.duplicate(true)
+	return store[p.char_id]
+
+
+func capacity(v: Dictionary) -> int:
+	return BASE_SLOTS + 4 * int(v["upgrades"].get("backpack", 0))
+
+
+func count(peer: int, item: String) -> int:
+	var n := 0
+	for s: Dictionary in of(peer)["slots"]:
+		if s["id"] == item:
+			n += int(s["n"])
+	return n
+
+
+## Adds what fits and returns what did not.
+func add(peer: int, item: String, n: int, quiet := false) -> int:
+	var v := of(peer)
+	var d: Dictionary = Data.items.get(item, {})
+	if d.is_empty() or n <= 0:
+		return n
+	var left := n
+	var stack := int(d["stack"])
+	for s: Dictionary in v["slots"]:
+		if s["id"] == item and int(s["n"]) < stack:
+			var k := mini(left, stack - int(s["n"]))
+			s["n"] = int(s["n"]) + k
+			left -= k
+	# Mission items always fit: progress must never be blocked by a full pack.
+	while left > 0 and (v["slots"].size() < capacity(v) or d["cat"] == "mission"):
+		var k := mini(left, stack)
+		v["slots"].append({"id": item, "n": k})
+		left -= k
+	if left < n:
+		push(peer)
+		if not quiet:
+			G.main.toast(peer, "+%d %s" % [n - left, d["name"]], "item")
+		G.mission.on_collect(item, n - left)
+	return left
+
+
+func take(peer: int, item: String, n: int) -> bool:
+	if count(peer, item) < n:
+		return false
+	var v := of(peer)
+	for i in range(v["slots"].size() - 1, -1, -1):
+		var s: Dictionary = v["slots"][i]
+		if s["id"] == item and n > 0:
+			var k := mini(n, int(s["n"]))
+			s["n"] = int(s["n"]) - k
+			n -= k
+			if int(s["n"]) <= 0:
+				v["slots"].remove_at(i)
+	push(peer)
+	return true
+
+
+## Counts and removes across the whole party, so mission items never depend on who carries them.
+func party_count(item: String) -> int:
+	var n := 0
+	for id: int in G.players:
+		n += count(id, item)
+	return n + int(Campaign.state["stash"].get(item, 0))
+
+
+func party_take(item: String, n: int) -> bool:
+	if party_count(item) < n:
+		return false
+	for id: int in G.players:
+		var k := mini(n, count(id, item))
+		if k > 0:
+			take(id, item, k)
+			n -= k
+	if n > 0:
+		Campaign.state["stash"][item] = int(Campaign.state["stash"].get(item, 0)) - n
+	return true
+
+
+func give_weapon(peer: int, id: String, mag := -1) -> void:
+	var d: Dictionary = Data.weapons[id]
+	var v := of(peer)
+	var old: Dictionary = v["weapons"].get(d["slot"], {})
+	if not old.is_empty() and old["id"] == id:
+		if d["class"] == "gun":
+			add(peer, d["ammo"], int(d["mag"]))
+		else:
+			old["dur"] = float(d["durability"])
+		push(peer)
+		return
+	if not old.is_empty() and Data.weapons[old["id"]]["class"] == "gun":
+		add(peer, Data.weapons[old["id"]]["ammo"], int(old.get("mag", 0)), true)
+		var w: Dictionary = Campaign.state["armory"]
+		w[old["id"]] = true
+	v["weapons"][d["slot"]] = {"id": id, "mag": int(d.get("mag", 0)) if mag < 0 else mag, "dur": float(d.get("durability", 0))}
+	Campaign.state["armory"][id] = true
+	push(peer)
+	G.main.toast(peer, d["name"], "weapon")
+	_auto_equip.rpc_id(1 if G.players[peer].bot else peer, peer, d["slot"])
+
+
+@rpc("authority", "call_local", "reliable")
+func _auto_equip(peer: int, slot: String) -> void:
+	await get_tree().process_frame
+	if G.players.has(peer):
+		G.players[peer].equip(slot)
+
+
+func wear(peer: int, n: float) -> void:
+	var m: Dictionary = of(peer)["weapons"]["melee"]
+	if m.is_empty() or G.players[peer].weapon_slot != "melee":
+		return
+	m["dur"] = float(m["dur"]) - n
+	if m["dur"] <= 0.0:
+		G.main.toast(peer, "%s broke" % Data.weapons[m["id"]]["name"], "warn")
+		of(peer)["weapons"]["melee"] = {}
+		_auto_equip.rpc_id(1 if G.players[peer].bot else peer, peer, "sidearm" if not of(peer)["weapons"]["sidearm"].is_empty() else "none")
+	push(peer)
+
+
+func push(peer: int) -> void:
+	if not G.server():
+		return
+	var p: Player = G.players.get(peer)
+	if p and not p.bot and peer != 1 and Net.players.has(peer):
+		_mine.rpc_id(peer, of(peer))
+	changed.emit(peer)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _mine(v: Dictionary) -> void:
+	if G.local:
+		store[G.local.char_id] = v
+		changed.emit(G.local.peer)
+
+
+# --- Requests ----------------------------------------------------------------------------------
+
+func request_reload(p: Player, t: float) -> void:
+	_reload_seq[p.peer] = int(_reload_seq.get(p.peer, 0)) + 1
+	var seq: int = _reload_seq[p.peer]
+	await get_tree().create_timer(t).timeout
+	if is_instance_valid(p) and seq == _reload_seq[p.peer] and p.reload_left <= 0.05 and p.alive() and p.gun().get("class", "") == "gun":
+		_req_reload.rpc_id(1, p.peer, p.weapon_slot)
+
+
+func _valid(peer: int) -> bool:
+	var s := Net.sender()
+	return G.server() and G.players.has(peer) and (s == peer or (s == 1 and G.players[peer].bot)) and not G.players[peer].dead
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _req_reload(peer: int, slot: String) -> void:
+	if not _valid(peer) or not Net.allow(peer, "reload", 2.0, 2.0):
+		return
+	var w: Dictionary = of(peer)["weapons"].get(slot, {})
+	if w.is_empty() or Data.weapons[w["id"]]["class"] != "gun":
+		return
+	var d: Dictionary = Data.weapons[w["id"]]
+	var need := mini(int(d["mag"]) - int(w["mag"]), count(peer, d["ammo"]))
+	if need > 0 and take(peer, d["ammo"], need):
+		w["mag"] = int(w["mag"]) + need
+		push(peer)
+
+
+func use(peer: int, item: String) -> void:
+	_req_use.rpc_id(1, peer, item)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _req_use(peer: int, item: String) -> void:
+	if not _valid(peer) or not Net.allow(peer, "use", 1.0, 2.0):
+		return
+	var p: Player = G.players[peer]
+	var d: Dictionary = Data.items.get(item, {})
+	if count(peer, item) <= 0 or p.downed:
+		return
+	match d.get("use", ""):
+		"heal":
+			if p.hp >= 99.0 and not p.bleeding:
+				return G.main.toast(peer, "You are not hurt.", "warn")
+			take(peer, item, 1)
+			p.bleeding = false
+			p.heal(float(d["heal"]) + (10.0 if p.perk() == "triage" else 0.0))
+			G.main.stat("healed", 1)
+		"exposure":
+			take(peer, item, 1)
+			p.exposure = maxf(0.0, p.exposure - float(d["value"]))
+		"battery":
+			take(peer, item, 1)
+			_battery.rpc_id(1 if p.bot else peer, peer)
+		"repair":
+			var m: Dictionary = of(peer)["weapons"]["melee"]
+			if m.is_empty():
+				return G.main.toast(peer, "No melee weapon to repair.", "warn")
+			take(peer, item, 1)
+			m["dur"] = minf(Data.weapons[m["id"]]["durability"], float(m["dur"]) + float(d["value"]))
+			push(peer)
+
+
+@rpc("authority", "call_local", "reliable")
+func _battery(peer: int) -> void:
+	if G.players.has(peer):
+		G.players[peer].battery = 100.0
+
+
+## op: drop, split, fav, give, sort, throw
+func manage(op: String, index: int, arg: Variant = null) -> void:
+	_req_manage.rpc_id(1, op, index, arg)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _req_manage(op: String, index: int, arg: Variant) -> void:
+	var peer := Net.sender()
+	if not _valid(peer) or not Net.allow(peer, "manage", 12.0, 20.0):
+		return
+	var v := of(peer)
+	if op == "sort":
+		v["slots"].sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var fa: bool = v["fav"].has(a["id"])
+			var fb: bool = v["fav"].has(b["id"])
+			if fa != fb:
+				return fa
+			return Data.items[a["id"]]["cat"] + a["id"] < Data.items[b["id"]]["cat"] + b["id"])
+		return push(peer)
+	if op == "throw" and Data.items.get(str(arg), {}).get("cat", "") == "throwable":
+		v["throw"] = str(arg)
+		return push(peer)
+	if index < 0 or index >= v["slots"].size():
+		return
+	var s: Dictionary = v["slots"][index]
+	var d: Dictionary = Data.items[s["id"]]
+	match op:
+		"fav":
+			if v["fav"].has(s["id"]):
+				v["fav"].erase(s["id"])
+			else:
+				v["fav"].append(s["id"])
+		"split":
+			if int(s["n"]) > 1 and v["slots"].size() < capacity(v):
+				var half := int(s["n"]) / 2
+				s["n"] = int(s["n"]) - half
+				v["slots"].insert(index + 1, {"id": s["id"], "n": half})
+		"drop":
+			if d["cat"] == "mission":
+				return G.main.toast(peer, "The group needs that.", "warn")
+			v["slots"].remove_at(index)
+			G.interact.drop(s["id"], int(s["n"]), G.players[peer].global_position + Basis(Vector3.UP, G.players[peer].yaw) * Vector3(0, 0.1, -0.8))
+		"give":
+			var to := int(arg)
+			if G.players.has(to) and to != peer and G.players[to].global_position.distance_to(G.players[peer].global_position) < 6.0:
+				var left := add(to, s["id"], int(s["n"]))
+				s["n"] = left
+				if left <= 0:
+					v["slots"].remove_at(index)
+			else:
+				G.main.toast(peer, "Too far away to hand that over.", "warn")
+	push(peer)
+
+
+func request_item(item: String) -> void:
+	Net.say("I need %s." % Data.item_name(item).to_lower())
+
+
+# --- Crafting and stash ------------------------------------------------------------------------
+
+func can_craft(peer: int, id: String, station: String) -> String:
+	var r: Dictionary = Data.recipes[id]
+	var need: String = r["station"]
+	if need != "field" and need != station and not (station == "workbench" and need == "ammo"):
+		return "Needs a %s station" % need
+	if r.has("upgrade"):
+		var have := int(of(peer)["upgrades"].get(r["upgrade"], 0))
+		if have >= int(r["level"]):
+			return "Already built"
+		if have < int(r["level"]) - 1:
+			return "Build the previous upgrade first"
+	for k: String in r["in"]:
+		if total(peer, k, station != "field") < int(r["in"][k]):
+			return "Missing materials"
+	return ""
+
+
+## Stations inside the shelter can draw on the shared stash.
+func total(peer: int, item: String, with_stash: bool) -> int:
+	return count(peer, item) + (int(Campaign.state["stash"].get(item, 0)) if with_stash and G.level and G.level.zone_id == "shelter" else 0)
+
+
+func craft(id: String, station: String) -> void:
+	_req_craft.rpc_id(1, id, station)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _req_craft(id: String, station: String) -> void:
+	var peer := Net.sender()
+	if not _valid(peer) or not Data.recipes.has(id) or not Net.allow(peer, "craft", 1.5, 3.0):
+		return
+	if station != "field" and not G.interact.near_station(G.players[peer], station):
+		station = "field"
+	if can_craft(peer, id, station) != "":
+		return
+	var r: Dictionary = Data.recipes[id]
+	var spared := ""
+	if G.players[peer].perk() == "tinkerer" and randf() < 0.25:
+		spared = r["in"].keys().pick_random()
+	for k: String in r["in"]:
+		var n := int(r["in"][k]) - (1 if k == spared else 0)
+		var own := mini(n, count(peer, k))
+		if own > 0:
+			take(peer, k, own)
+		if n > own:
+			Campaign.state["stash"][k] = int(Campaign.state["stash"].get(k, 0)) - (n - own)
+	if r.has("upgrade"):
+		of(peer)["upgrades"][r["upgrade"]] = int(r["level"])
+		G.main.toast(peer, "%s fitted" % r["name"], "item")
+	else:
+		var left := add(peer, r["out"][0], int(r["out"][1]))
+		if left > 0:
+			G.interact.drop(r["out"][0], left, G.players[peer].global_position)
+	G.main.stat("crafted", 1)
+	G.mission.on_event("craft:" + id)
+	push(peer)
+	Campaign.push_public()
+	_crafted.rpc(G.players[peer].global_position)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _crafted(pos: Vector3) -> void:
+	Sfx.play_at("craft", pos)
+
+
+func stash_move(item: String, n: int, deposit: bool) -> void:
+	_req_stash.rpc_id(1, item, n, deposit)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _req_stash(item: String, n: int, deposit: bool) -> void:
+	var peer := Net.sender()
+	if not _valid(peer) or not Data.items.has(item) or n <= 0 or not Net.allow(peer, "manage", 12.0, 20.0):
+		return
+	if G.level.zone_id != "shelter":
+		return
+	var st: Dictionary = Campaign.state["stash"]
+	if deposit:
+		n = mini(n, count(peer, item))
+		if n > 0 and take(peer, item, n):
+			st[item] = int(st.get(item, 0)) + n
+			G.mission.on_event("deposit:" + item, n)
+	else:
+		n = mini(n, int(st.get(item, 0)))
+		var left := add(peer, item, n, true)
+		st[item] = int(st.get(item, 0)) - (n - left)
+	Campaign.push_public()

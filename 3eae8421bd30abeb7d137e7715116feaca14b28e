@@ -1,0 +1,40 @@
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+// Slow river and flood water: two scrolling ripple layers, depth tint and a soft broken shoreline.
+
+uniform vec3 shallow : source_color = vec3(0.10, 0.12, 0.10);
+uniform vec3 deep : source_color = vec3(0.015, 0.024, 0.026);
+uniform float clarity = 1.1;
+uniform vec2 flow = vec2(0.35, 0.06);
+uniform float ripple = 0.35;
+uniform float foam = 0.5;
+uniform sampler2D noise_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
+varying vec3 wp;
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	NORMAL = vec3(0.0, 1.0, 0.0);
+	TANGENT = vec3(1.0, 0.0, 0.0);
+	BINORMAL = vec3(0.0, 0.0, 1.0);
+}
+
+void fragment() {
+	vec2 p = wp.xz;
+	vec3 a = texture(noise_n, p * 0.11 + flow * TIME * 0.09).xyz * 2.0 - 1.0;
+	vec3 b = texture(noise_n, p * 0.27 - flow.yx * TIME * 0.07 + 0.37).xyz * 2.0 - 1.0;
+	vec3 c = texture(noise_n, p * 0.021 + flow * TIME * 0.012).xyz * 2.0 - 1.0;
+	vec2 n = (a.xy + b.xy * 0.7 + c.xy * 0.8) * ripple;
+	float d = texture(depth_tex, SCREEN_UV).r;
+	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
+	float thick = max(0.0, VERTEX.z - v.z / v.w);
+	float down = thick * max(0.12, abs(dot(normalize(VERTEX), (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
+	float k = 1.0 - exp(-down * 1.7 / clarity);
+	float edge = 1.0 - smoothstep(0.0, 0.26, down + (a.x + b.y) * 0.22);
+	float lace = smoothstep(0.55, 1.05, edge + (a.y + b.x) * 0.75) * foam * 0.55;
+	ALBEDO = mix(mix(shallow, deep, k), vec3(0.55, 0.57, 0.55), lace);
+	ALPHA = clamp(mix(0.25, 0.985, k) + lace * 0.5, 0.0, 1.0) * smoothstep(0.0, 0.05, down);
+	ROUGHNESS = mix(0.07, 0.6, lace);
+	SPECULAR = 0.55;
+	NORMAL_MAP = vec3(n * 0.5 + 0.5, 1.0);
+}
