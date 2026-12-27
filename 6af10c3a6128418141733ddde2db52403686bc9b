@@ -1,0 +1,333 @@
+extends LevelBase
+## Chapter 4: Riverside Mill at sunrise. Landmark: the brick smokestack. Two ways in, two ways up.
+
+var _pit: Dictionary
+var _pit_y := -0.55
+
+
+func build() -> void:
+	title = "Riverside Mill"
+	ambience = "mill"
+	bounds = Rect2(-105, -90, 210, 170)
+	rough_amp = 0.7
+	hill_amp = 1.5
+	edge_rise = 13.0
+	make_env({"sky": "kloofendal_misty_morning_puresky", "sky_energy": 0.85, "sun_energy": 2.8, "sun_color": Color(1.0, 0.7, 0.44), "sun_pitch": -11.0, "sun_yaw": 118.0, "sun_blur": 2.0, "ambient_sky": 0.8,
+		"fog": 0.0028, "fog_color": Color(0.46, 0.46, 0.5), "sun_scatter": 0.4, "vol": 0.007, "wet": 0.6, "wind": 0.3, "saturation": 1.0, "contrast": 1.22, "dark": 0.2})
+	var lane := [Vector2(-105, 26), Vector2(-76, 24), Vector2(-54, 16), Vector2(-38, 12)]
+	add_path(lane, 6.0)
+	add_path([Vector2(-76, 20), Vector2(-66, -10), Vector2(-52, -32), Vector2(-40, -36)], 2.2, 3.0)
+	add_path([Vector2(62, 14), Vector2(80, 20), Vector2(105, 24)], 6.0)
+	add_flat(Rect2(-38, -34, 100, 72), 0.0, 7.0)
+	for i in 10:
+		add_flat(Rect2(-108 + i * 23.0, -96, 14.0, 42.0 + sin(i * 2.1) * 4.0), -2.8, 13.0)
+	add_flat(Rect2(40, -46, 20, 21), -3.0, 2.5)
+	add_flat(Rect2(-40, -44, 10, 8), -0.9, 4.0)
+	make_terrain(["brown_mud_leaves_01", "withered_grass", "brown_mud_02", "gravel_road"], Vector4(0.33, 0.4, 0.3, 0.3), Color(0.56, 0.55, 0.48))
+	road(lane, 6.0, "gravel")
+	road([Vector2(62, 14), Vector2(80, 20), Vector2(105, 24)], 6.0, "gravel")
+	water(Rect2(-105, -90, 210, 50), -0.9, -2.8, {"flow": Vector2(0.9, 0.05), "clarity": 1.4})
+	_yard()
+	_saw_house()
+	_powerhouse()
+	_dock()
+	_woods()
+	_gameplay()
+
+
+func _yard() -> void:
+	var k := Kit.new(self, Vector3.ZERO, 0.0, "MillYard")
+	k.grime_base = -5.0
+	k.box(Vector3(16, -0.03, 14), Vector3(92, 0.1, 40), "gravel")
+	# Smokestack.
+	for i in 9:
+		var r := 1.9 - i * 0.1
+		k.pipe(Vector3(-22, i * 3.0, -22), Vector3(-22, i * 3.0 + 3.02, -22), r, "brick_old", 22, i == 0)
+	k.pipe(Vector3(-22, 26.6, -22), Vector3(-22, 27.3, -22), 1.35, "trim_dark", 22)
+	k.box(Vector3(-22, 0.4, -22), Vector3(5.2, 0.8, 5.2), "concrete")
+	# Log decks: big cover with lanes between.
+	for q: Array in [[-24, 0, 0], [-24, 9, 0], [-8, 20, 90], [4, 27, 90], [-28, 26, 10]]:
+		var yaw := deg_to_rad(q[2])
+		var ax := Vector3(cos(yaw), 0, -sin(yaw))
+		var sd := Vector3(sin(yaw), 0, cos(yaw))
+		for row in 3:
+			for n in 4 - row:
+				var c := Vector3(q[0], 0.42 + row * 0.7, q[1]) + sd * ((n - (3 - row) * 0.5) * 0.84)
+				k.pipe(c - ax * 3.6, c + ax * 3.6, 0.41, "wood", 12)
+				for e: float in [-1.0, 1.0]:
+					k.pipe(c + ax * 3.6 * e, c + ax * 3.62 * e, 0.4, "planks", 12)
+		k.solid(Vector3(q[0], 1.0, q[1]), Vector3(7.2, 2.0, 3.3), Basis(Vector3.UP, yaw))
+		covers.append(Vector3(q[0], 0, q[1]))
+	# Sawn stacks.
+	for q: Array in [[14, 14, 0], [22, 20, 8], [-14, 32, 0], [34, 30, 90]]:
+		for i in 5:
+			k.box(Vector3(q[0], 0.2 + i * 0.32, q[1]), Vector3(4.4, 0.24, 1.6), "planks", {"yaw": q[2], "solid": false})
+		k.solid(Vector3(q[0], 0.8, q[1]), Vector3(4.4, 1.7, 1.7), Basis(Vector3.UP, deg_to_rad(q[2])))
+		covers.append(Vector3(q[0], 0, q[1]))
+	k.commit(static_root)
+	landmark("Mill stack", Vector3(-22, 26, -22))
+	# Fence, main gate, culvert gap.
+	fence(Vector2(-38, 9), Vector2(-38, -33))
+	fence(Vector2(-38, 15.4), Vector2(-38, 38))
+	fence(Vector2(-38, 38), Vector2(62, 38), {"skip": [44]})
+	fence(Vector2(62, 38), Vector2(62, 18))
+	fence(Vector2(-38, -33), Vector2(-36, -33))
+	fence(Vector2(-31, -33), Vector2(38, -33))
+	var g := Kit.new(self, on_ground(-38, 12.2), 90.0, "MillGate")
+	for x: float in [-3.4, 3.4]:
+		g.box(Vector3(x, 2.2, 0), Vector3(0.4, 4.4, 0.4), "wood")
+	g.box(Vector3(0, 4.5, 0), Vector3(8.4, 0.9, 0.2), "planks")
+	g.text("RIVERSIDE LUMBER  EST. 1911", Vector3(0, 4.5, -0.12), 180.0, 0.42, Color(0.78, 0.74, 0.62), 0.0, Builders.SIGN_FONT)
+	g.commit(static_root)
+	# Culvert: half-flooded concrete throat that comes up inside the fence.
+	var c := Kit.new(self, Vector3(-33.6, -0.9, -37.0), 0.0, "Culvert")
+	for sx: float in [-1.0, 1.0]:
+		c.box(Vector3(sx * 1.35, 0.7, 0), Vector3(0.4, 2.4, 9.0), "concrete_dirty")
+	c.box(Vector3(0, 2.0, 0), Vector3(3.1, 0.3, 9.0), "concrete_dirty")
+	c.commit(static_root)
+	squeezes.append(AABB(Vector3(-35, -1.5, -41.5), Vector3(2.8, 3.0, 9.0)))
+	water(Rect2(-35.1, -42, 2.9, 7.0), -0.55, -0.9, {"flow": Vector2(0.0, 0.4), "clarity": 0.8})
+	# Watch post by the gate.
+	var w := Kit.new(self, on_ground(-32, 20), 0.0, "MillWatch")
+	for sx: float in [-1.4, 1.4]:
+		for sz: float in [-1.4, 1.4]:
+			w.box(Vector3(sx, 2.0, sz), Vector3(0.16, 4.0, 0.16), "wood")
+	w.box(Vector3(0, 2.4, 0), Vector3(3.2, 0.14, 3.2), "planks")
+	w.box(Vector3(-1.5, 3.0, 0), Vector3(0.08, 0.9, 3.2), "corrugated")
+	w.stairs(Vector3(0, 0, 5.0), 1.0, 2.4, 3.4, "planks")
+	w.commit(static_root)
+	Builders.wreck(self, "car_pickup", -30, 7, 100, {"loot": true})
+	Builders.wreck(self, "car_pickup", 8, 34, 12)
+	Builders.wreck(self, "car_sedan", -58, 21, 66)
+	Builders.wreck(self, "car_pickup", 48, 26, 96, {"loot": true, "paint": Color(0.3, 0.06, 0.04)})
+	for q: Array in [["wooden_barrels_01", -12, -26, 0], ["old_tyre", -27, 12, 0], ["Barrel_01", 0, 8, 0], ["Barrel_02", 1, 8.8, 30], ["Barrel_01", 30, 9, 0], ["wooden_crate_02", -16, 10, 25], ["wooden_crate_01", 26, 27, 0], ["propane_tank", 39, 5, 0], ["utility_box_01", 37.0, -21, 90], ["metal_trash_can", -7, 7, 0], ["concrete_road_barrier", -31, 14.5, 80], ["wooden_ladder", -6.4, -21, 90]]:
+		prop(q[0], on_ground(q[1], q[2], 0.05), q[3], {"cover": true})
+	# Workers' drying shed: the optional shortcut and its reward.
+	Builders.house(self, Vector3(-6, 0.03, -23.0), 0.0, {"id": "bunk", "w": 9.0, "d": 7.0, "wall": "plank_wall", "roof": "corrugated_roof", "lock": "pry", "locked_text": "Nailed over. A crowbar would open it."})
+	power_line([Vector2(-96, 34), Vector2(-66, 31), Vector2(-42, 28), Vector2(-14, 40), Vector2(20, 41), Vector2(54, 41), Vector2(90, 34)], 8.8)
+
+
+func _saw_house() -> void:
+	var k := Kit.new(self, Vector3(16, 0.08, -8), 0.0, "SawHouse")
+	map_building(k.node.position, 0.0, Rect2(-20, -12, 40, 24))
+	var h := 8.2
+	var hi := func(at: float) -> Dictionary: return {"kind": "broken" if int(at) % 3 else "window", "at": at, "w": 2.4, "h": 1.5, "y": 5.6, "trim": "trim_dark"}
+	k.box(Vector3(0, -0.05, 0), Vector3(40.8, 0.26, 24.8), "concrete")
+	k.wall(Vector2(-20, -12), Vector2(20, -12), 0.08, h, "corrugated", "corrugated", [hi.call(14.0), hi.call(20.0), hi.call(26.0), hi.call(32.0), {"kind": "window", "at": 5.0, "w": 2.0, "h": 1.2, "y": 5.0}], 0.26)
+	k.wall(Vector2(20, -12), Vector2(20, 12), 0.08, h, "corrugated", "corrugated", [{"kind": "door", "at": 3.0, "w": 1.2, "h": 2.2, "y": 4.0, "id": "gantry_door", "mat": "door_metal"}, {"kind": "gap", "at": 17.0, "w": 4.4, "h": 3.8, "y": 0.0}], 0.26)
+	k.wall(Vector2(20, 12), Vector2(-20, 12), 0.08, h, "corrugated", "corrugated", [{"kind": "door", "at": 14.0, "w": 1.3, "h": 2.3, "id": "saw_side", "mat": "door_metal"}, hi.call(5.0), hi.call(19.0), hi.call(25.0), hi.call(31.0), hi.call(36.0)], 0.26)
+	k.wall(Vector2(-20, 12), Vector2(-20, -12), 0.08, h, "corrugated", "corrugated", [{"kind": "gap", "at": 9.0, "w": 5.2, "h": 4.4}, {"kind": "door", "at": 20.6, "w": 1.1, "h": 2.2, "id": "aid_out", "mat": "door_metal", "lock": "pry", "locked_text": "Bolted. A crowbar would open it."}], 0.26)
+	k.gable(Rect2(-20.4, -12.4, 40.8, 24.8), h + 0.08, 3.2, "corrugated_roof", "corrugated", 0.4)
+	k.text("SAW 1", Vector3(-20.2, 5.4, 3.0), -90.0, 1.1, Color(0.7, 0.66, 0.54), 0.0, Builders.SIGN_FONT)
+	k.indoor = true
+	k.slab(Rect2(-20, -12, 40, 24), 0.1, 0.1, "wood_old", "wood_old")
+	for x: float in [-10.0, 0.0, 10.0]:
+		for z: float in [-5.8, 6.4]:
+			k.box(Vector3(x, 4.0, z), Vector3(0.36, 8.0, 0.36), "wood")
+		k.box(Vector3(x, 7.7, 0), Vector3(0.34, 0.4, 24), "wood", {"solid": false})
+	# Gantry along the north wall, with a railing.
+	k.slab(Rect2(-20, -12, 40, 6.6), 4.08, 0.16, "planks", "planks_grey")
+	for i in 16:
+		var x := -9.0 + i * 1.9
+		k.box(Vector3(x, 4.6, -5.5), Vector3(0.07, 1.05, 0.07), "wood", {"solid": false})
+	k.box(Vector3(8.6, 5.1, -5.5), Vector3(22.6, 0.08, 0.1), "wood", {"solid": false})
+	k.solid(Vector3(8.6, 4.6, -5.5), Vector3(22.6, 1.1, 0.1))
+	k.stairs(Vector3(-4.0, 0.08, 1.2), 1.7, 4.0, 6.6, "planks")
+	# Head saw, carriage and conveyor.
+	k.box(Vector3(2.0, 0.5, 2.6), Vector3(13.0, 0.8, 1.5), "green_metal")
+	k.pipe(Vector3(2.0, 1.15, 2.56), Vector3(2.0, 1.15, 2.64), 0.95, "steel", 32)
+	k.box(Vector3(2.0, 1.1, 1.5), Vector3(1.4, 1.9, 0.7), "green_metal")
+	for i in 9:
+		k.pipe(Vector3(-4.0 + i * 1.5, 0.94, 1.95), Vector3(-4.0 + i * 1.5, 0.94, 3.25), 0.07, "steel", 8)
+	k.pipe(Vector3(-4.4, 1.35, 2.6), Vector3(0.6, 1.35, 2.6), 0.36, "wood", 14)
+	k.box(Vector3(12.8, 0.55, -2.2), Vector3(8.6, 0.12, 1.2), "rust")
+	k.box(Vector3(12.8, 0.3, -2.2), Vector3(8.4, 0.5, 0.7), "steel")
+	k.box(Vector3(-12.0, 0.6, 9.4), Vector3(5.0, 1.0, 1.4), "planks")
+	covers.append_array([k.world(Vector3(2, 0, 4)), k.world(Vector3(12.8, 0, -3.4)), k.world(Vector3(-12, 0, 8.2))])
+	Builders.p(self, k, "metal_tool_chest", Vector3(-19.0, 0.1, 10.2), 90.0, {"cover": true})
+	Builders.p(self, k, "drill_press_01", Vector3(-12.8, 1.1, 9.4), 180.0, {"solid": false})
+	Builders.p(self, k, "hand_truck", Vector3(-8.0, 0.1, 10.8), 150.0)
+	Builders.p(self, k, "wooden_crate_02", Vector3(-15.0, 0.1, -1.0), 12.0, {"cover": true})
+	Builders.box_loot(self, k, "tool drawers", "garage", Vector3(-19.0, 0.1, 10.2), 90.0, "", {"up": 0.6})
+	Builders.box_loot(self, k, "parts crate", "garage", Vector3(17.8, 4.1, -11.0), 0.0, "wooden_crate_01")
+	# Holding cage: a lumber drying cage with a padlock.
+	k.partition(Vector2(8.6, 5.0), Vector2(20, 5.0), 0.08, 3.2, "grate", [{"kind": "door", "at": 1.6, "w": 1.3, "h": 2.3, "id": "cage_door", "mat": "grate", "lock": "flag", "locked_text": "Padlocked. Decker has the keys."}])
+	k.partition(Vector2(8.6, 12.0), Vector2(8.6, 5.0), 0.08, 3.2, "grate")
+	k.box(Vector3(14.3, 3.3, 8.5), Vector3(11.6, 0.08, 7.2), "grate", {"solid": false})
+	for i in 3:
+		k.box(Vector3(12.0 + i * 2.6, 0.2, 10.8), Vector3(1.0, 0.16, 1.9), ["cloth_drab", "cloth_blue", "cloth_red"][i], {"solid": false})
+	Builders.p(self, k, "plastic_crate_02", Vector3(18.8, 0.1, 6.2), 0.0)
+	# First aid room under the office.
+	k.partition(Vector2(-20, -5.6), Vector2(-9.6, -5.6), 0.08, 3.8, "planks_grey", [{"kind": "door", "at": 8.0, "w": 1.1, "h": 2.2, "id": "aid_door"}])
+	k.partition(Vector2(-9.6, -5.6), Vector2(-9.6, -12), 0.08, 3.8, "planks_grey")
+	Builders.p(self, k, "old_bed_frame", Vector3(-18.9, 0.1, -10.6), 0.0)
+	Builders.p(self, k, "painted_wooden_cabinet", Vector3(-13.6, 0.1, -11.5), 0.0)
+	Builders.box_loot(self, k, "first aid cabinet", "medical", Vector3(-13.6, 0.1, -11.5), 0.0, "", {"up": 0.8})
+	# Foreman's office.
+	k.partition(Vector2(-20, -5.6), Vector2(-9.6, -5.6), 4.08, 3.2, "planks_grey", [{"kind": "window", "at": 4.0, "w": 3.6, "h": 1.3, "y": 1.0, "glass": "glass"}])
+	k.partition(Vector2(-9.6, -5.6), Vector2(-9.6, -12), 4.08, 3.2, "planks_grey", [{"kind": "door", "at": 3.6, "w": 1.15, "h": 2.2, "id": "office_door", "mat": "door_wood"}])
+	k.slab(Rect2(-20, -12, 10.5, 6.5), 7.4, 0.12, "planks", "ceiling")
+	Builders.p(self, k, "metal_office_desk", Vector3(-15.0, 4.1, -10.2), 0.0)
+	Builders.p(self, k, "ArmChair_01", Vector3(-15.0, 4.1, -11.2), 0.0, {"solid": false})
+	Builders.p(self, k, "drawer_cabinet", Vector3(-19.3, 4.1, -8.0), 90.0)
+	Builders.p(self, k, "boombox", Vector3(-16.0, 4.88, -10.2), 10.0, {"solid": false})
+	Builders.box_loot(self, k, "strongbox", "military", Vector3(-10.4, 4.1, -11.3), 0.0, "old_military_crate", {"up": 0.4})
+	lamp(k.world(Vector3(-15.0, 6.6, -8.6)), Builders.WARM, 3.6, 10.0, {"shadow": true})
+	glow_box(k.world(Vector3(-15.0, 7.1, -9.0)), Vector3(0.4, 0.12, 0.4), Builders.WARM, 4.0)
+	for q: Array in [[-13, 3, 1], [1, 3.6, 1], [13.5, 8.4, 0], [15, -9, 1], [-3, -9, 0], [6, -9, 0]]:
+		prop("hanging_industrial_lamp", k.world(Vector3(q[0], 6.2, q[1])), 0.0, {"solid": false})
+		lamp(k.world(Vector3(q[0], 5.7, q[1])), Builders.WARM, 3.4, 13.0, {"shadow": q[2] == 1, "vol": 1.5})
+	lamp(k.world(Vector3(-15.0, 2.6, -9.0)), Builders.FLUOR, 1.4, 7.0, {"flicker": 0.4})
+	lamp(k.world(Vector3(-15, 3.0, 3.0)), Color(0.9, 0.75, 0.6), 1.4, 11.0, {"vol": 0.0, "size": 1.0, "spec": 0.0})
+	Builders.litter(self, k, Rect2(-18, -4, 34, 12), 0.12, 14)
+	k.indoor = false
+	# Outside stair to the gantry: the second way up.
+	k.stairs(Vector3(21.3, 0, -1.6), 1.5, 4.0, 5.8, "planks")
+	k.box(Vector3(21.3, 3.98, -9.6), Vector3(1.9, 0.16, 4.6), "planks")
+	k.box(Vector3(22.2, 4.6, -9.6), Vector3(0.08, 1.1, 4.6), "wood")
+	k.commit(static_root)
+	interact("whistle", "use", "Shut off the whistle", k.world(Vector3(10.0, 5.3, -11.6)), {"model": "power_box_01", "hold": 2.2, "enabled": false, "data": {"sfx": "power_off"}})
+	interact("cage", "use", "Unlock the cage", k.world(Vector3(11.4, 1.2, 4.8)), {"hold": 1.8, "enabled": false, "data": {"opens": "cage_door", "sfx": "unlock"}})
+	mark("whistle_at", k.world(Vector3(10, 9.6, -11.0)))
+	mark("decker_at", k.world(Vector3(-15, 5.2, -9.0)))
+	mark("saw_cp", k.world(Vector3(-2.0, 4.3, -9.0)), 90)
+	npc("decker", k.world(Vector3(-13.4, 4.12, -9.2)), -70.0)
+	npc("owen", k.world(Vector3(13.0, 0.14, 8.6)), 180.0)
+	note("ml_ledger", k.world(Vector3(-14.4, 4.89, -10.1)), 12.0)
+	note("ml_whistle", k.world(Vector3(12.6, 4.12, -11.2)), 60.0)
+	note("ml_cage", k.world(Vector3(17.6, 0.2, 10.4)), 30.0, "cardboard_box_01")
+	for i in 3:
+		pickup({"medicine": 1}, k.world(Vector3(-17.0 + i * 1.7, 0.16 if i else 0.9, -7.2 - i * 1.3)), "medical_box", "medicine", {"id": "mill_med_%d" % i})
+
+
+func _powerhouse() -> void:
+	# Turbine pit below the river line. The sluice wheel outside lowers the water.
+	var k := Kit.new(self, Vector3(50, 0.05, -29), 0.0, "Powerhouse")
+	map_building(k.node.position, 0.0, Rect2(-9, -8, 18, 16))
+	var r := Rect2(-9, -8, 18, 16)
+	k.room(r, 0.0, 5.0, "brick_old", "concrete_dirty", null, {
+		"s": [{"kind": "gap", "at": 13.6, "w": 2.6, "h": 3.0}, {"kind": "broken", "at": 6.0, "w": 2.4, "h": 1.8, "y": 1.6}],
+		"n": [{"kind": "broken", "at": 5.0, "w": 2.0, "h": 2.0, "y": 1.6}, {"kind": "broken", "at": 13.0, "w": 2.0, "h": 2.0, "y": 1.6}],
+		"e": [{"kind": "door", "at": 12.8, "w": 1.2, "h": 2.2, "id": "power_side", "mat": "door_metal"}, {"kind": "window", "at": 5.0, "w": 2.0, "h": 2.0, "y": 1.6}], "w": [{"kind": "broken", "at": 8.0, "w": 2.0, "h": 2.0, "y": 1.6}]}, {"parapet": 0.8, "thick": 0.4, "floor": false})
+	k.text("TURBINE HOUSE 1934", Vector3(0, 4.3, 8.24), 0.0, 0.5, Color(0.7, 0.66, 0.56), 0.0, Builders.SIGN_FONT)
+	k.indoor = true
+	# Pit walls and floor, entry landing on the south side.
+	for q: Array in [[Vector3(0, -1.4, -8.1), Vector3(18.4, 2.8, 0.5)], [Vector3(0, -1.4, 8.1), Vector3(18.4, 2.8, 0.5)], [Vector3(-9.1, -1.4, 0), Vector3(0.5, 2.8, 16.4)], [Vector3(9.1, -1.4, 0), Vector3(0.5, 2.8, 16.4)]]:
+		k.box(q[0], q[1], "concrete_dirty")
+	k.box(Vector3(0, -2.75, 0), Vector3(18.4, 0.3, 16.4), "concrete_dirty")
+	k.box(Vector3(0, -1.3, 5.8), Vector3(18.0, 2.6, 4.4), "concrete_dirty", {"top": "hangar"})
+	k.stairs(Vector3(7.6, -2.6, -0.6), 2.0, 2.6, 4.2, "concrete", 180.0)
+	for x: float in [-7.0, -4.0, -1.0, 2.0, 5.0]:
+		k.box(Vector3(x, 0.55, 3.65), Vector3(0.08, 1.1, 0.08), "trim_red", {"solid": false})
+	k.box(Vector3(-1.2, 1.05, 3.65), Vector3(15.4, 0.08, 0.08), "trim_red", {"solid": false})
+	k.solid(Vector3(-1.2, 0.55, 3.65), Vector3(15.4, 1.1, 0.1))
+	# Turbine.
+	k.pipe(Vector3(-3.0, -2.6, -3.0), Vector3(-3.0, -0.6, -3.0), 2.4, "green_metal", 26, true)
+	k.pipe(Vector3(-3.0, -0.6, -3.0), Vector3(-3.0, 0.5, -3.0), 1.5, "rust", 24)
+	k.pipe(Vector3(-3.0, 0.5, -3.0), Vector3(-3.0, 3.8, -3.0), 0.22, "steel", 12)
+	k.pipe(Vector3(-5.2, -1.6, -3.0), Vector3(-9.0, -1.6, -3.0), 0.8, "green_metal", 18)
+	k.box(Vector3(3.6, -1.9, -5.8), Vector3(2.2, 1.4, 0.9), "blue_metal")
+	Builders.p(self, k, "utility_box_02", Vector3(-7.6, 0.0, 6.8), 0.0)
+	Builders.box_loot(self, k, "turbine locker", "garage", Vector3(-5.6, 0.0, 7.2), 180.0, "worn_metal_rack", {"up": 1.0})
+	lamp(k.world(Vector3(0, 3.6, 2.0)), Builders.WARM, 3.0, 13.0, {"shadow": true, "flicker": 0.3})
+	lamp(k.world(Vector3(3.0, 0.6, -5.0)), Color(0.6, 0.75, 0.75), 1.6, 9.0, {"vol": 0.0, "spec": 0.2})
+	k.indoor = false
+	# Sluice platform.
+	k.box(Vector3(12.0, -1.2, -1.0), Vector3(5.0, 2.4, 6.0), "concrete")
+	k.pipe(Vector3(12.0, 0.0, -2.0), Vector3(12.0, 1.0, -2.0), 0.09, "steel", 10)
+	k.pipe(Vector3(12.0, 1.0, -2.05), Vector3(12.0, 1.0, -1.95), 0.5, "trim_red", 24)
+	k.commit(static_root)
+	var mi := water(Rect2(41.2, -36.9, 17.6, 11.0), _pit_y, -2.6, {"flow": Vector2(0.15, 0.1), "clarity": 0.9, "foam": 0.2})
+	_pit = waters[waters.size() - 1]
+	_pit["node"] = mi
+	interact("sluice", "use", "Close the sluice gate", k.world(Vector3(12.0, 1.0, -1.9)), {"hold": 3.0, "enabled": false, "data": {"sfx": "repair", "noise": 24.0}})
+	pickup({"power_component": 1}, k.world(Vector3(3.6, -1.1, -5.8)), "Drill_01", "turbine regulator", {"id": "regulator", "enabled": false})
+	lamp(k.world(Vector3(3.6, -0.4, -5.0)), Color(0.4, 1.0, 0.7), 1.2, 3.5, {"vol": 0.0})
+	mark("power_cp", Vector3(50, 0.2, -18), 180)
+
+
+func _dock() -> void:
+	var k := Kit.new(self, Vector3(46, 0.05, 6), 0.0, "Dock")
+	k.box(Vector3(0, 0.45, 0), Vector3(14, 1.0, 9), "concrete")
+	k.stairs(Vector3(-5.4, 0, 6.0), 2.4, 0.95, 1.5, "concrete")
+	k.stairs(Vector3(-9.2, 0, 0.0), 3.4, 0.95, 2.2, "concrete", -90.0)
+	for x: float in [-6.4, 0.0, 6.4]:
+		k.box(Vector3(x, 2.9, -3.9), Vector3(0.24, 4.0, 0.24), "steel")
+		k.box(Vector3(x, 2.9, 3.9), Vector3(0.24, 4.0, 0.24), "steel")
+	k.box(Vector3(0, 5.0, 0), Vector3(14.6, 0.12, 9.6), "corrugated_roof", {"solid": false, "pitch": 4.0})
+	for q: Array in [["wooden_crate_02", -2, -2.6, 10], ["wooden_crate_01", 2.6, -3.0, 40], ["wooden_military_crate", 5.4, -2.6, 90], ["Barrel_01", -5.8, -3.2, 0], ["hand_truck", 1.0, 3.0, 30]]:
+		Builders.p(self, k, q[0], Vector3(q[1], 0.95, q[2]), q[3], {"cover": true})
+	Builders.box_loot(self, k, "crew stash", "military", Vector3(5.4, 0.95, -0.6), -90.0, "old_military_crate", {"up": 0.4})
+	lamp(k.world(Vector3(0, 4.4, 0)), Builders.WARM, 3.0, 13.0, {"shadow": true})
+	k.commit(static_root)
+	pickup({"ammo_shell": 8, "ammo_9mm": 24}, k.world(Vector3(-2.0, 1.75, -2.6)), "ammo_box", "crew ammunition", {"id": "dock_ammo"})
+	# The truck.
+	var t := Kit.new(self, on_ground(59.4, 7.4, 0.04), -90.0, "Truck")
+	var cab := Mats.plain(Color(0.16, 0.22, 0.26), 0.5, 0.2)
+	t.box(Vector3(-1.4, 0.95, 0), Vector3(6.4, 0.24, 2.4), "steel")
+	t.box(Vector3(-1.4, 2.3, 1.16), Vector3(6.4, 2.5, 0.08), "corrugated")
+	t.box(Vector3(-1.4, 2.3, -1.16), Vector3(6.4, 2.5, 0.08), "corrugated")
+	t.box(Vector3(1.76, 2.3, 0), Vector3(0.08, 2.5, 2.4), "corrugated")
+	t.box(Vector3(-1.4, 3.56, 0), Vector3(6.4, 0.06, 2.4), "corrugated")
+	t.box(Vector3(2.9, 1.7, 0), Vector3(1.7, 1.9, 2.3), cab)
+	t.box(Vector3(3.6, 2.15, 0), Vector3(0.4, 0.8, 2.0), "glass_dark", {"solid": false})
+	t.box(Vector3(4.3, 1.15, 0), Vector3(1.3, 0.9, 2.0), cab)
+	for x: float in [-3.2, 3.9]:
+		for s: float in [-1.0, 1.0]:
+			t.pipe(Vector3(x, 0.5, 0.8 * s), Vector3(x, 0.5, 1.2 * s), 0.5, "black", 18)
+	t.commit(static_root)
+
+
+func _woods() -> void:
+	var keep := func(x: float, z: float) -> bool: return (z > 42.0 or x < -43.0 or x > 68.0) and z > -44.0
+	forest(bounds, 4.5, ["fir_a", "fir_b", "fir_c", "bare_a"], {"clear": 3.0, "density": 0.8, "keep": keep})
+	forest(bounds, 6.4, ["fir_small"], {"clear": 2.4, "density": 0.4, "keep": keep})
+	forest(bounds, 4.0, ["fir_a", "fir_b"], {"clear": 0.0, "density": 0.9, "keep": func(_x: float, z: float) -> bool: return z < -84.0})
+	undergrowth(Rect2(-95, -42, 190, 112), 1.4, {"clear": 0.5})
+	for i in 22:
+		prop("rock_moss_set_01", on_ground(-96 + i * 9.0, -43.0 + sin(i * 1.7) * 3.0, -0.3), i * 47.0, {"part": "rock0%d" % (i % 6 + 1), "scale": 0.9 + (i % 4) * 0.25, "solid": not (i in [6, 7])})
+
+
+func _gameplay() -> void:
+	mark("start", on_ground(-84, 24.5, 0.1), -90)
+	mark("start_2", on_ground(-85.5, 26, 0.1), -90)
+	mark("start_3", on_ground(-86.5, 23.5, 0.1), -90)
+	mark("start_4", on_ground(-88, 25, 0.1), -90)
+	mark("yard_cp", Vector3(-15, 0.2, 14), -90)
+	zone("yard", Vector3(12, 2, 3), Vector3(96, 12, 68))
+	zone("dock", Vector3(46, 2.4, 6), Vector3(13.6, 4, 8.6))
+	zone("exit", Vector3(58, 2, 12), Vector3(8, 6, 14))
+	interact("mill_bench", "station", "Use the workbench", Vector3(4.0, 1.4, 1.2), {"data": {"station": "workbench"}})
+	for q: Array in [["shambler", -52, 26], ["shambler", -64, 6], ["shambler", -48, -30], ["shambler", -20, -30]]:
+		spawn("yard", q[0], on_ground(q[1], q[2], 0.1), {"patrol": 8.0})
+	for q: Array in [[-32, 2.6, 19.4], [-18, 0.1, 15], [4, 0.1, 12], [-4, 0.25, -3], [26, 4.3, -16.5], [30, 0.1, 22]]:
+		spawn("guards", "scavenger", Vector3(q[0], q[1], q[2]), {"patrol": 0.0 if q[1] > 1.0 else 7.0})
+	for q: Array in [["shambler", -50, 8], ["runner", -48, 22], ["shambler", -12, 46], ["shambler", 14, 46], ["shambler", -36, -40]]:
+		spawn("whistle", q[0], on_ground(q[1], q[2], 0.1), {"alert": true})
+	for q: Array in [[30, 0.2, 2], [0, 0.2, 2], [24, 0.1, 10]]:
+		spawn("decker_crew", "scavenger", Vector3(q[0], q[1], q[2]), {"alert": true})
+	for q: Array in [["shambler", 66, -6], ["runner", 34, 30], ["shambler", 16, 32], ["shambler", 68, 26]]:
+		spawn("dock_wave", q[0], on_ground(q[1], q[2], 0.1), {"alert": true})
+	for q: Array in [["shambler", 72, 10], ["shambler", 60, 34], ["runner", 26, 32], ["howler", 74, 28]]:
+		spawn("dock_1", q[0], on_ground(q[1], q[2], 0.1), {"alert": true})
+	for q: Array in [["runner", 74, 18], ["armored", 70, 28], ["shambler", 66, 0], ["shambler", 20, 30]]:
+		spawn("dock_2", q[0], on_ground(q[1], q[2], 0.1), {"alert": true})
+	for q: Array in [[-60, 40], [0, 50], [40, 50], [76, 0], [-56, -20]]:
+		director_points.append(on_ground(q[0], q[1], 0.1))
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	if _pit.is_empty() or not interactables.has("sluice"):
+		return
+	var shut: bool = interactables["sluice"].state == 1
+	var target := -2.35 if shut else -0.55
+	if absf(_pit_y - target) > 0.004:
+		_pit_y = move_toward(_pit_y, target, delta * 0.3)
+		_pit["y"] = _pit_y
+		_pit["node"].position.y = _pit_y
+		_pit["box"] = AABB(Vector3(41.2, -3.6, -36.9), Vector3(17.6, 3.6 + _pit_y, 11.0))
+	var reg: Interactable = interactables["regulator"]
+	if shut and not reg.enabled and reg.state == 0 and _pit_y < -1.6:
+		reg.enabled = true
+		reg.visible = true

@@ -1,0 +1,403 @@
+extends LevelBase
+## Greywood Consolidated School, the hub for chapters 3, 5 and 8. Landmark: the bell tower.
+## The visit number changes the light, what has been repaired, and where people spend their time.
+
+var visit := 0
+const H := 3.5
+
+
+func build() -> void:
+	title = "Greywood Consolidated School"
+	ambience = "school"
+	visit = {2: 0, 4: 1, 7: 2}.get(G.main.chapter if G.main else int(get_meta("chapter", 2)), 0)
+	bounds = Rect2(-95, -85, 190, 170)
+	rough_amp = 0.5
+	edge_rise = 9.0
+	make_env([
+		{"sky": "qwantani_dusk_2_puresky", "sky_energy": 0.5, "ambient": 1.0, "ambient_sky": 0.55, "ambient_color": Color(0.24, 0.3, 0.42), "sun_energy": 0.5, "sun_color": Color(1.0, 0.6, 0.42), "sun_pitch": -9.0, "sun_yaw": 70.0, "fog": 0.006, "fog_color": Color(0.17, 0.18, 0.24), "vol": 0.012, "wet": 0.6, "wind": 0.35, "exposure": 1.6, "contrast": 1.08, "saturation": 0.95, "dark": 0.7},
+		{"sky": "wasteland_clouds_puresky", "sky_energy": 0.9, "sun_energy": 1.9, "sun_color": Color(1.0, 0.88, 0.72), "sun_pitch": -31.0, "sun_yaw": 52.0, "fog": 0.003, "fog_color": Color(0.46, 0.5, 0.54), "vol": 0.004, "wet": 0.35, "wind": 0.4, "contrast": 1.12, "saturation": 1.0, "dark": 0.15},
+		{"sky": "qwantani_moonrise_puresky", "sky_energy": 0.42, "ambient": 1.0, "ambient_sky": 0.4, "ambient_color": Color(0.2, 0.27, 0.4), "sun_energy": 0.4, "sun_color": Color(0.6, 0.72, 1.0), "sun_pitch": -36.0, "sun_yaw": -42.0, "fog": 0.005, "fog_color": Color(0.08, 0.1, 0.15), "vol": 0.01, "wet": 0.4, "wind": 0.25, "exposure": 1.35, "contrast": 1.12, "saturation": 0.92, "dark": 0.85}][visit])
+	var drive := [Vector2(0, 85), Vector2(0, 52), Vector2(0, 36)]
+	add_path(drive, 7.0)
+	add_path([Vector2(-95, 58), Vector2(-40, 56), Vector2(0, 58), Vector2(40, 58), Vector2(95, 56)], 8.0)
+	add_flat(Rect2(-46, -38, 92, 80), 0.0, 9.0)
+	make_terrain(["brown_mud_leaves_01", "withered_grass", "brown_mud_02", "forest_ground_04"], Vector4(0.33, 0.4, 0.3, 0.3), Color(0.5, 0.52, 0.45))
+	road([Vector2(-95, 58), Vector2(-40, 56), Vector2(0, 58), Vector2(40, 58), Vector2(95, 56)], 8.0, "asphalt_worn", {"marks": true})
+	road([Vector2(0, 54), Vector2(0, 36)], 7.0, "asphalt")
+	_building()
+	_rooms()
+	furnish(Rect2(-8, -2, 16, 10), 0.19, "school", 0.07)
+	furnish(Rect2(0, -24, 12, 18), 0.19, "works", 0.06)
+	furnish(Rect2(12, -24, 20, 18), 0.19, "school", 0.07)
+	furnish(Rect2(-32, -2, 12, 10), 0.19, "office", 0.1)
+	furnish(Rect2(-20, -2, 12, 10), 0.19, "ward", 0.08)
+	furnish(Rect2(-10, -24, 10, 18), 0.19, "shop", 0.05)
+	furnish(Rect2(8, -2, 10, 10), 0.19, "shop", 0.06)
+	furnish(Rect2(-32, -24, 22, 18), 0.19, "school", 0.05)
+	_yard()
+	_woods()
+	_gameplay()
+
+
+func _tube(k: Kit, x: float, z: float, o: Dictionary = {}) -> void:
+	## Generator circuit first, whole building once the regulator is in.
+	var full: bool = o.get("full", true)
+	Builders.tube(self, k, Vector3(x, o.get("y", H) - 0.1, z), {"on": visit > 0 if full else (visit > 0), "group": "hub_full" if full else "hub", "energy": o.get("energy", 1.6), "range": o.get("range", 8.0), "shadow": o.get("shadow", false), "flicker": o.get("flicker", 0.0)})
+
+
+func _building() -> void:
+	var k := Kit.new(self, Vector3(0, 0.1, 0), 0.0, "School")
+	map_building(k.node.position, 0.0, Rect2(-32, -24, 64, 32))
+	var out := "brick"
+	var W := func(at: float, w := 2.0) -> Dictionary: return {"kind": "window", "at": at, "w": w, "h": 1.6, "y": 1.0, "glass": "glass"}
+	var B := func(at: float, w := 2.0) -> Dictionary: return {"kind": "boarded", "at": at, "w": w, "h": 1.6, "y": 1.0}
+	k.box(Vector3(0, -0.06, -8), Vector3(64.6, 0.24, 32.6), "concrete")
+	# South face, seen on arrival. `at` runs from the east corner.
+	k.wall(Vector2(32, 8), Vector2(-32, 8), 0.06, H, out, "school_wall", [W.call(3.0), W.call(6.6), B.call(10.2), W.call(16.4), W.call(20.4),
+		{"kind": "gap", "at": 32.0, "w": 3.2, "h": 2.6}, W.call(27.2, 2.6), W.call(36.8, 2.6), B.call(42.6), W.call(46.6), B.call(50.0), W.call(55.0), W.call(59.6)], 0.34)
+	k.wall(Vector2(-32, 8), Vector2(-32, -24), 0.06, H, out, "school_wall", [W.call(5.0), {"kind": "door", "at": 12.0, "w": 1.3, "h": 2.3, "id": "west_door", "mat": "door_metal", "lock": "flag", "sealed": true, "locked_text": "Barricaded from this side."}, B.call(20.0), B.call(27.0)], 0.34)
+	k.wall(Vector2(32, -24), Vector2(32, 8), 0.06, H, out, "school_wall", [B.call(4.0), W.call(9.0), W.call(14.0), {"kind": "door", "at": 20.0, "w": 1.3, "h": 2.3, "id": "east_door", "mat": "door_metal", "lock": "flag", "sealed": true, "locked_text": "Chained."}, W.call(25.0), W.call(29.0)], 0.34)
+	k.wall(Vector2(-32, -24), Vector2(32, -24), 0.06, H, out, "school_wall", [B.call(5.0), B.call(12.0), B.call(18.0), {"kind": "door", "at": 27.0, "w": 1.3, "h": 2.3, "id": "kitchen_gate", "mat": "door_metal", "locked_text": "Wedged shut."}, W.call(24.0, 1.4), {"kind": "door", "at": 37.5, "w": 1.4, "h": 2.3, "id": "boiler_door", "mat": "door_metal"}, W.call(48.0, 2.6), B.call(53.0, 2.6), W.call(59.0, 2.6)], 0.34)
+	k.box(Vector3(0, 0.0, 8.9), Vector3(8, 0.16, 2.0), "concrete")
+	k.indoor = true
+	k.slab(Rect2(-32, -24, 64, 32), 0.08, 0.1, "lino", "lino")
+	# The corridor and what opens off it.
+	var D := func(at: float, id: String, w := 1.15) -> Dictionary: return {"kind": "door", "at": at, "w": w, "h": 2.25, "id": id, "mat": "door_wood", "trim": "trim_green", "open": true}
+	var Gp := func(at: float, w := 1.6) -> Dictionary: return {"kind": "gap", "at": at, "w": w, "h": 2.3}
+	k.partition(Vector2(-32, -6), Vector2(32, -6), 0.06, H, "school_wall", [Gp.call(12.0, 2.4), Gp.call(26.0), D.call(38.0, "boiler_inner"), D.call(50.0, "library")])
+	k.partition(Vector2(-32, -2), Vector2(32, -2), 0.06, H, "school_wall", [D.call(5.0, "office"), D.call(17.0, "medical"), Gp.call(32.0, 4.0), D.call(44.0, "stores"), D.call(57.0, "classroom")])
+	for x: float in [-10.0, 0.0, 12.0]:
+		k.partition(Vector2(x, -24), Vector2(x, -6), 0.06, H + (2.6 if x < -5 else 0.0), "school_wall", [Gp.call(13.0)] if x == 0.0 else [])
+	for x: float in [-20.0, -8.0, 8.0, 18.0]:
+		k.partition(Vector2(x, -2), Vector2(x, 8), 0.06, H, "school_wall")
+	k.indoor = false
+	# Roofs: low over classrooms, high over the gym.
+	k.slab(Rect2(-32.3, -6, 64.6, 14.3), H + 0.26, 0.2, "bitumen", "ceiling")
+	k.slab(Rect2(-10, -24.3, 42.3, 18.3), H + 0.26, 0.2, "bitumen", "ceiling")
+	var hung := wall_spots.size()
+	for s: Array in [[Vector2(-32, -24), Vector2(-10, -24)], [Vector2(-10, -24), Vector2(-10, -6)], [Vector2(-10, -6), Vector2(-32, -6)], [Vector2(-32, -6), Vector2(-32, -24)]]:
+		var n := int(s[0].distance_to(s[1]) / 4.0)
+		k.wall(s[0], s[1], H - 0.02, 2.74, out, "school_wall", range(n).map(func(i: int) -> Dictionary: return {"kind": "window", "at": (i + 0.5) * s[0].distance_to(s[1]) / n, "w": 2.4, "h": 1.0, "y": 1.1, "glass": "glass"}), 0.3)
+	# Nobody hangs a radiator four metres up.
+	wall_spots.resize(hung)
+	k.slab(Rect2(-32.3, -24.3, 22.6, 18.6), H + 2.9, 0.2, "bitumen", "corrugated")
+	for z: float in [8.0, -24.0]:
+		k.box(Vector3(11.0 if z < 0 else 0.0, H + 0.55, z), Vector3(42.6 if z < 0 else 64.9, 0.6, 0.4), "trim_white", {"solid": false})
+	# Entrance: porch, name, bell tower.
+	for x: float in [-3.4, 3.4]:
+		k.box(Vector3(x, 1.6, 9.6), Vector3(0.45, 3.2, 0.45), "brick")
+	k.box(Vector3(0, 3.3, 9.0), Vector3(8.4, 0.3, 2.6), "trim_white")
+	k.text("GREYWOOD CONSOLIDATED SCHOOL", Vector3(0, H + 0.9, 8.3), 0.0, 0.62, Color(0.8, 0.78, 0.7), 0.0, Builders.SIGN_FONT)
+	k.box(Vector3(0, H + 0.9, 8.05), Vector3(12, 1.1, 0.4), out, {"solid": false})
+	k.box(Vector3(0, 7.2, 3.0), Vector3(5.0, 7.0, 5.0), out)
+	k.box(Vector3(0, 10.8, 3.0), Vector3(5.6, 0.3, 5.6), "trim_white")
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			k.box(Vector3(sx * 2.1, 12.2, 3.0 + sz * 2.1), Vector3(0.5, 2.6, 0.5), "trim_white")
+	k.pipe(Vector3(0, 12.9, 3.0), Vector3(0, 12.0, 3.0), 0.5, "rust", 14)
+	k.pipe(Vector3(0, 12.0, 3.0), Vector3(0, 11.8, 3.0), 0.66, "rust", 14)
+	for i in 6:
+		k.box(Vector3(0, 13.6 + i * 0.55, 3.0), Vector3(5.6 - i * 0.92, 0.56, 5.6 - i * 0.92), "roof_slate", {"solid": false})
+	k.commit(static_root)
+	landmark("Greywood School", Vector3(0, 13, 3))
+	if visit > 0:
+		lamp(Vector3(0, 11.6, 6.4), Builders.WARM, 4.0, 18.0, {"shadow": false})
+
+
+func _rooms() -> void:
+	var k := Kit.new(self, Vector3(0, 0.19, 0), 0.0, "SchoolRooms")
+	k.indoor = true
+	var warm := visit == 0
+	# Corridor: lockers, coats, children's drawings.
+	for i in 14:
+		var x := -30.6 + i * 1.0
+		if absf(x + 27.0) > 1.4 and absf(x + 15.0) > 1.4:
+			k.box(Vector3(x, 0.92, -2.35), Vector3(0.92, 1.84, 0.5), "blue_metal")
+	for i in 9:
+		var c: Color = [Color(0.6, 0.55, 0.4), Color(0.45, 0.55, 0.6), Color(0.62, 0.42, 0.36)][i % 3]
+		k.box(Vector3(9.0 + i * 0.95 + (3.4 if i > 7 else 0.0), 1.7 + (i % 3) * 0.12, -2.09), Vector3(0.42, 0.3, 0.01), Mats.plain(c, 0.9, 0.0), {"solid": false, "roll": (i % 5 - 2) * 3.0})
+	for x: float in [-24.0, -9.0, 6.0, 22.0]:
+		_tube(k, x, -4.0, {"flicker": 0.5 if x > 20 else 0.0})
+	if warm:
+		for x: float in [-26.0, -8.0, 8.0, 26.0]:
+			Builders.p(self, k, "vintage_flashlight", Vector3(x, 0.0, -5.6), x * 9.0, {"solid": false})
+			lamp(k.world(Vector3(x, 0.9, -5.2)), Builders.WARM, 1.3, 7.5, {"shadow": absf(x) < 10.0, "flicker": 0.12})
+	# Lobby.
+	Builders.p(self, k, "painted_wooden_bench", Vector3(-6.6, 0, 3.0), 90.0)
+	Builders.p(self, k, "painted_wooden_bench", Vector3(6.6, 0, 3.0), -90.0)
+	Builders.p(self, k, "standing_chalkboard_01", Vector3(5.6, 0, 0.0), -30.0)
+	k.text(["41 TONIGHT\nSOUP 6\nWHISPER", "47 TONIGHT\nHEAT!\nSHOES OFF", "214\nADD A NAME\nIF YOU KNOW ONE"][visit], Vector3(5.56, 1.12, 0.10), -30.0, 0.125, Color(0.85, 0.85, 0.8), 0.0, "res://Content/UI/Fonts/Caveat.ttf")
+	lamp(k.world(Vector3(0, 2.6, 3.0)), Color(1.0, 0.84, 0.64), 1.7, 9.0, {"shadow": true, "group": "hub", "on": visit > 0})
+	if warm:
+		lamp(k.world(Vector3(-5.8, 1.2, 1.2)), Builders.WARM, 1.6, 7.0, {"shadow": true, "flicker": 0.15})
+	for q: Array in [["vintage_suitcase", -6.8, 5.4, 20], ["vintage_suitcase", -6.2, 5.9, 80], ["cardboard_box_01", 6.9, 5.2, 10], ["cardboard_box_01", 6.4, 5.9, 50], ["trashbag", 7.0, 6.6, 0], ["plastic_crate_02", 5.4, 6.8, 30], ["wheelchair_01", -6.6, 0.4, 60], ["hand_truck", 9.6, -5.5, 0], ["wooden_crate_02", 20.4, -5.4, 0], ["potted_plant_04", 2.9, -5.3, 0]]:
+		Builders.p(self, k, q[0], Vector3(q[1], 0, q[2]), q[3])
+	for q: Array in [["dining_table", -3.6, -0.6, 0], ["sofa_02", 6.2, 1.4, -90], ["wooden_crate_01", -7.2, 6.6, 10], ["wooden_crate_02", 7.1, 3.9, 80], ["plastic_crate_02", -3.2, 7.0, 15], ["steel_frame_shelves_01", -7.4, -1.4, 90], ["metal_trash_can", 2.6, -1.6, 0], ["painted_wooden_nightstand", 7.3, -1.4, -90],
+			["cardboard_box_01", 9.0, -3.0, 15], ["cardboard_box_01", 9.5, -2.7, 60], ["wooden_crate_01", -12.6, -5.5, 5], ["SchoolDesk_01", 16.4, -2.7, 0], ["SchoolDesk_01", 17.5, -2.7, 180], ["industrial_storage_cart", 28.6, -5.4, 90], ["trashbag", -31.0, -5.2, 0], ["vintage_suitcase", -23.0, -5.6, 30]]:
+		Builders.p(self, k, q[0], Vector3(q[1], 0, q[2]), q[3], {"scale": 0.8 if q[0] == "dining_table" else 1.0})
+	for q: Array in [["long_life_food", -3.9, 0.64, -0.6], ["can_rusted", -3.2, 0.62, -0.5], ["medical_box", -4.3, 0.62, -0.7], ["vintage_flashlight", -2.9, 0.62, -0.8]]:
+		Builders.p(self, k, q[0], Vector3(q[1], q[2], q[3]), q[1] * 70.0, {"solid": false})
+	# Washing line and blankets hung to make rooms inside the gym.
+	for q: Array in [[-28.4, -13.9, 5.2, "cloth_drab"], [-24.0, -13.9, 3.0, "cloth_blue"], [-13.6, -13.9, 4.6, "cloth_red"], [-13.2, -18.9, 4.0, "cloth_drab"]]:
+		k.pipe(Vector3(q[0] - q[2] * 0.5 - 0.4, 2.15, q[1]), Vector3(q[0] + q[2] * 0.5 + 0.4, 2.15, q[1]), 0.008, "trim_dark", 5)
+		for i in int(q[2] / 0.5):
+			var fold := 0.05 * (1 if i % 2 else -1)
+			k.box(Vector3(q[0] - q[2] * 0.5 + 0.25 + i * 0.5, 1.32, q[1] + fold), Vector3(0.53, 1.66, 0.012), q[3], {"solid": false, "yaw": 11.0 if i % 2 else -11.0})
+	k.box(Vector3(-4.2, 0.04, 5.2), Vector3(2.0, 0.07, 0.8), "cloth_blue", {"solid": false, "yaw": 12.0})
+	k.box(Vector3(4.0, 0.04, 6.0), Vector3(2.0, 0.07, 0.8), "cloth_red", {"solid": false, "yaw": -18.0})
+	# Gym: rows of beds, one empty with the shoes still under it.
+	for r in 3:
+		for c in 6:
+			var at := Vector3(-30.0 + c * 3.2, 0, -21.6 + r * 5.0)
+			Builders.p(self, k, "old_bed_frame", at, 0.0, {"cover": true})
+			k.box(at + Vector3(0, 0.45, 0), Vector3(0.9, 0.2, 1.8), ["cloth_drab", "cloth_blue", "cloth_red"][(r * 5 + c) % 3], {"solid": false})
+			if (r + c) % 2 == 0:
+				Builders.p(self, k, ["vintage_suitcase", "cardboard_box_01", "trashbag"][(r + c * 2) % 3], at + Vector3(1.3, 0, 0.4), c * 50.0, {"solid": false})
+	Builders.p(self, k, "painted_wooden_chair_01", Vector3(-17.5, 0, -8.9), 170.0)
+	k.box(Vector3(-20.6, 0.05, -10.4), Vector3(0.1, 0.09, 0.27), "black", {"solid": false})
+	k.box(Vector3(-20.4, 0.05, -10.4), Vector3(0.1, 0.09, 0.27), "black", {"solid": false})
+	for z: float in [-23.6, -6.4]:
+		var inn := 1.0 if z < -15.0 else -1.0
+		k.box(Vector3(-21, 3.5, z), Vector3(1.8, 1.1, 0.05), "trim_white", {"solid": false})
+		k.box(Vector3(-21, 3.34, z + inn * 0.03), Vector3(0.6, 0.45, 0.02), "trim_red", {"solid": false})
+		k.box(Vector3(-21, 3.34, z + inn * 0.036), Vector3(0.52, 0.37, 0.02), "trim_white", {"solid": false})
+		for a in 14:
+			var p0 := Vector3(-21 + cos(a * TAU / 14.0) * 0.23, 3.08, z + inn * 0.32 + sin(a * TAU / 14.0) * 0.23)
+			var p1 := Vector3(-21 + cos((a + 1) * TAU / 14.0) * 0.23, 3.08, z + inn * 0.32 + sin((a + 1) * TAU / 14.0) * 0.23)
+			k.pipe(p0, p1, 0.012, "trim_red", 5)
+			k.pipe(p0, Vector3(lerpf(p0.x, -21.0, 0.35), 2.7, lerpf(p0.z, z + inn * 0.32, 0.35)), 0.004, "trim_white", 3)
+	for q: Array in [[-26, -18], [-16, -18], [-26, -11], [-16, -11]]:
+		_tube(k, q[0], q[1], {"y": 6.1, "energy": 2.0, "range": 11.0, "shadow": q[0] < -20 and q[1] < -15})
+	if warm:
+		Builders.p(self, k, "barrel_stove", Vector3(-21, 0, -14.4), 0.0)
+		Dresser.fire(self, k.world(Vector3(-21, 0.85, -14.4)), 0.55)
+		lamp(k.world(Vector3(-21, 0.9, -13.7)), Color(1.0, 0.5, 0.2), 3.0, 11.0, {"shadow": true, "flicker": 0.22})
+	# Kitchen.
+	k.box(Vector3(-5, 0.48, -12.0), Vector3(5.0, 0.96, 0.8), "tiles_white", {"top": "steel"})
+	Builders.p(self, k, "electric_stove", Vector3(-8.8, 0, -20.0), 90.0)
+	Builders.p(self, k, "electric_stove", Vector3(-8.8, 0, -18.9), 90.0)
+	Builders.p(self, k, "steel_frame_shelves_01", Vector3(-0.8, 0, -18.0), -90.0)
+	Builders.p(self, k, "dining_table", Vector3(-5.0, 0, -16.6), 0.0, {"scale": 0.8})
+	Builders.p(self, k, "long_life_food", Vector3(-4.6, 0.62, -16.6), 20.0, {"solid": false})
+	Builders.p(self, k, "plastic_crate_02", Vector3(-8.4, 0, -13.4), 8.0)
+	_tube(k, -5.0, -15.0, {"shadow": true})
+	if warm:
+		lamp(k.world(Vector3(-8.0, 1.4, -19.4)), Color(1.0, 0.55, 0.25), 2.2, 8.0, {"shadow": true, "flicker": 0.2})
+	# Workshop in the boiler room.
+	k.pipe(Vector3(10.4, 0, -21.4), Vector3(10.4, 2.6, -21.4), 0.95, "rust", 20, true)
+	k.pipe(Vector3(10.4, 2.4, -21.4), Vector3(4.0, 3.2, -23.2), 0.16, "rust", 10)
+	for i in 3:
+		k.pipe(Vector3(0.3, 2.7 + i * 0.22, -23.6), Vector3(11.8, 2.7 + i * 0.22, -23.6), 0.07, ["rust", "trim_red", "steel"][i], 8)
+	k.box(Vector3(3.0, 0.45, -7.2), Vector3(3.6, 0.9, 0.85), "planks")
+	Builders.p(self, k, "drill_press_01", Vector3(1.8, 0.9, -7.1), 180.0, {"solid": false})
+	Builders.p(self, k, "metal_toolbox", Vector3(3.6, 0.9, -7.2), 160.0, {"solid": false})
+	Builders.p(self, k, "metal_tool_chest", Vector3(0.7, 0, -9.4), 90.0)
+	Builders.p(self, k, "portable_generator", Vector3(9.4, 0, -14.6), 90.0, {"scale": 1.7})
+	Builders.p(self, k, "metal_jerrycan_green", Vector3(11.2, 0, -12.6), 30.0)
+	_tube(k, 6.0, -12.0, {"full": false, "shadow": true})
+	_tube(k, 5.0, -19.0, {})
+	if warm:
+		lamp(k.world(Vector3(3.0, 1.7, -7.8)), Builders.WARM, 1.8, 8.0, {"shadow": true})
+	# Library: children sleep here on bad nights.
+	for i in 5:
+		Builders.p(self, k, "wooden_bookshelf_worn", Vector3(14.0 + i * 3.8, 0, -23.4), 0.0)
+	for i in 3:
+		Builders.p(self, k, "wooden_bookshelf_worn", Vector3(20.0 + i * 1.4, 0, -15.0), 90.0, {"cover": true})
+	Builders.p(self, k, "round_wooden_table_01", Vector3(26.5, 0, -11.0), 0.0, {"scale": 0.9})
+	for i in 3:
+		Builders.p(self, k, "SchoolChair_01", Vector3(26.5 + cos(i * 2.1) * 1.4, 0, -11.0 + sin(i * 2.1) * 1.4), i * 118.0)
+	k.box(Vector3(15.5, 0.04, -9.6), Vector3(4.0, 0.06, 3.0), "cloth_red", {"solid": false})
+	_tube(k, 17.0, -10.5, {"shadow": true})
+	_tube(k, 26.0, -17.0, {})
+	if warm:
+		lamp(k.world(Vector3(26.5, 1.4, -11.0)), Builders.WARM, 1.7, 8.0, {"shadow": true, "flicker": 0.1})
+	# Ruth's office.
+	Builders.p(self, k, "metal_office_desk", Vector3(-26.0, 0, 3.4), 180.0)
+	Builders.p(self, k, "painted_wooden_chair_01", Vector3(-26.0, 0, 4.6), 180.0)
+	Builders.p(self, k, "drawer_cabinet", Vector3(-31.2, 0, 1.0), 90.0)
+	Builders.p(self, k, "vintage_radio_transceiver", Vector3(-25.0, 0.77, 3.5), 170.0, {"solid": false})
+	Builders.p(self, k, "wooden_bookshelf_worn", Vector3(-20.5, 0, 4.0), -90.0)
+	k.box(Vector3(-26, 1.7, 7.75), Vector3(3.0, 1.6, 0.03), "planks_grey", {"solid": false})
+	_tube(k, -26.0, 2.6, {"shadow": true, "full": false})
+	if warm:
+		lamp(k.world(Vector3(-27.0, 1.4, 3.2)), Builders.WARM, 1.9, 7.0, {"shadow": true})
+	# Medical, in the science room.
+	for i in 2:
+		k.box(Vector3(-16.4 + i * 4.4, 0.45, 4.6), Vector3(2.6, 0.9, 0.8), "white_clean", {"top": "laminate"})
+	Builders.p(self, k, "chemistry_set", Vector3(-16.4, 0.9, 4.6), 180.0, {"solid": false})
+	Builders.p(self, k, "industrial_microscope", Vector3(-12.4, 0.9, 4.6), 180.0, {"solid": false})
+	Builders.p(self, k, "medical_box", Vector3(-11.4, 0.9, 4.6), 160.0, {"solid": false})
+	Builders.p(self, k, "old_bed_frame", Vector3(-18.9, 0, 0.6), 0.0)
+	k.box(Vector3(-18.9, 0.45, 0.6), Vector3(0.9, 0.2, 1.8), "white_clean", {"solid": false})
+	Builders.p(self, k, "steel_frame_shelves_03", Vector3(-8.7, 0, 2.4), -90.0)
+	_tube(k, -14.0, 2.4, {"shadow": true, "full": false})
+	if warm:
+		lamp(k.world(Vector3(-13.2, 1.6, 3.6)), Color(1.0, 0.86, 0.68), 1.8, 7.0, {"shadow": true})
+	# Stores.
+	for i in 2:
+		shelf(k, Vector3(10.0 + i * 3.0, 0, 6.8))
+	Builders.p(self, k, "old_military_crate", Vector3(16.6, 0, 1.0), 90.0, {"cover": true})
+	Builders.p(self, k, "wooden_military_crate", Vector3(16.6, 0, 3.4), 85.0)
+	_tube(k, 13.0, 2.6, {"full": false, "shadow": true})
+	if warm:
+		lamp(k.world(Vector3(15.4, 1.5, 2.0)), Builders.WARM, 1.7, 7.0, {"shadow": true})
+	# Classroom.
+	for r in 2:
+		for c in 4:
+			Builders.p(self, k, "SchoolDesk_01", Vector3(20.4 + c * 2.6, 0, 1.6 + r * 2.4), 180.0)
+			Builders.p(self, k, "SchoolChair_01", Vector3(20.4 + c * 2.6, 0, 2.4 + r * 2.4), 180.0 + (c * 7 + r) % 5 * 8.0, {"solid": false})
+	k.box(Vector3(25, 1.7, -1.86), Vector3(5.0, 1.4, 0.05), Mats.plain(Color(0.04, 0.09, 0.07), 0.8, 0.0), {"solid": false})
+	k.text("WHAT WE KNOW\n1. We don't know yet\n2. Whisper\n3. They still wait for the light", Vector3(25, 1.75, -1.81), 0.0, 0.2, Color(0.8, 0.82, 0.76), 0.0, "res://Content/UI/Fonts/Caveat.ttf")
+	_tube(k, 25.0, 3.0, {"shadow": true})
+	if warm:
+		lamp(k.world(Vector3(21.0, 1.3, 5.6)), Builders.WARM, 1.5, 7.5, {"shadow": true, "flicker": 0.1})
+	k.commit(static_root)
+
+
+func shelf(k: Kit, at: Vector3) -> void:
+	Builders.shelf_row(self, k, at, 2, 0.0, 0.55)
+
+
+func _yard() -> void:
+	var k := Kit.new(self, Vector3.ZERO, 0.0, "Yard")
+	k.grime_base = -5.0
+	k.box(Vector3(0, -0.02, 23), Vector3(62, 0.1, 26), "asphalt_worn")
+	for i in 5:
+		k.box(Vector3(-24 + i * 3.2, 0.036, 16), Vector3(0.1, 0.012, 5.0), "trim_white", {"solid": false})
+	k.pipe(Vector3(-6, 0, 14), Vector3(-6, 8.6, 14), 0.06, "steel", 10, true)
+	k.box(Vector3(-5.2, 7.9, 14), Vector3(1.6, 0.9, 0.02), "cloth_drab", {"solid": false})
+	k.commit(static_root)
+	# Perimeter. The number 4 bus is the gate.
+	var gate := on_ground(0.6, 38.4)
+	var b := Kit.new(self, gate, 3.0, "GateBus")
+	load("res://Source/DZWorld/levels/landing.gd").bus(b, "bus_yellow")
+	b.commit(static_root)
+	fence(Vector2(-44, 38), Vector2(-9.6, 38))
+	fence(Vector2(9.8, 38), Vector2(44, 38))
+	fence(Vector2(44, 38), Vector2(44, -36), {"skip": [30]})
+	fence(Vector2(44, -36), Vector2(-44, -36), {"skip": [20]})
+	fence(Vector2(-44, -36), Vector2(-44, 38), {"skip": [22]})
+	for q: Array in [[-8.0, 37.6, 20], [8.4, 37.8, -14]]:
+		prop("concrete_road_barrier", on_ground(q[0], q[1]), q[2], {"cover": true})
+	# Watch platform.
+	for q: Array in [[-16.0, 33.0], [30.0, 31.0]]:
+		var w := Kit.new(self, on_ground(q[0], q[1]), 0.0, "Watch%d" % int(q[0]))
+		for sx: float in [-1.3, 1.3]:
+			for sz: float in [-1.3, 1.3]:
+				w.box(Vector3(sx, 1.6, sz), Vector3(0.14, 3.2, 0.14), "wood")
+		w.box(Vector3(0, 2.0, 0), Vector3(3.0, 0.12, 3.0), "planks")
+		w.box(Vector3(0, 2.75, 1.4), Vector3(3.0, 0.5, 0.08), "plywood")
+		w.box(Vector3(0, 3.3, 0), Vector3(3.4, 0.06, 3.4), "corrugated_roof", {"solid": false, "pitch": 6.0})
+		w.stairs(Vector3(0, 0, -4.4), 1.0, 2.0, 2.9, "planks", 180.0)
+		w.commit(static_root)
+	# The bus that still runs.
+	var g := Kit.new(self, on_ground(18, 24, 0.05), 90.0, "LiveBus")
+	load("res://Source/DZWorld/levels/landing.gd").bus(g, "bus_yellow")
+	if visit == 2:
+		for i in 14:
+			if absf(-4.6 + i * 0.66 + 2.95) < 0.75:
+				continue
+			g.box(Vector3(-4.6 + i * 0.66, 0.92 + (i * 7 % 5) * 0.06, 1.215 if i % 2 else -1.215), Vector3(0.3, 0.3, 0.02), Mats.plain([Color(0.7, 0.75, 0.7), Color(0.55, 0.25, 0.2), Color(0.25, 0.42, 0.5)][i % 3], 0.8, 0.0), {"solid": false, "roll": i * 23.0})
+	g.commit(static_root)
+	Builders.wreck(self, "car_pickup", -24, 17, 172, {"loot": visit == 0})
+	Builders.wreck(self, "car_sedan", -17.4, 16.4, 184)
+	Builders.wreck(self, "car_sedan", 32, 17, 90)
+	Builders.wreck(self, "car_sedan", -36, 58, 80)
+	Builders.wreck(self, "car_pickup", 28, 57, 96)
+	for q: Array in [["wooden_picnic_table", -30, 26, 12], ["wooden_military_crate", 12, 33, 0], ["wooden_military_crate", -12, 34, 90], ["wooden_crate_02", 36, 26, 30], ["concrete_road_barrier", 4, 28, 4], ["concrete_road_barrier", -4, 24, -6], ["metal_trash_can", 9.4, 10, 0], ["wooden_barrels_01", -34, 12, 0], ["cardboard_box_01", 7.6, 9.6, 30]]:
+		prop(q[0], on_ground(q[1], q[2], 0.04), q[3], {"cover": true})
+	Builders.campfire(self, -30, 31)
+	for q: Array in [[-22, 12], [22, 12], [0, 31]]:
+		prop("portable_searchlight", on_ground(q[0], q[1], 0.05), 180.0)
+		lamp(on_ground(q[0], q[1], 1.7), Color(1.0, 0.94, 0.8), 9.0, 34.0, {"spot": true, "dir": Vector3(q[0] * 0.012, -0.12, 1.0), "angle": 36.0, "shadow": true, "group": "yard", "on": visit == 2})
+	power_line([Vector2(-90, 48), Vector2(-60, 48), Vector2(-28, 47), Vector2(12, 48), Vector2(46, 48), Vector2(88, 47)], 8.8)
+
+
+func _woods() -> void:
+	var keep := func(x: float, z: float) -> bool: return absf(x) > 48.0 or z < -41.0 or z > 65.0
+	forest(bounds, 4.5, ["fir_a", "fir_b", "fir_c", "fir_a", "bare_a"], {"clear": 3.4, "density": 0.82, "keep": keep})
+	forest(bounds, 6.4, ["fir_small"], {"clear": 2.6, "density": 0.35, "keep": keep})
+	tree("bare_b", -36, 20, 1.1)
+	tree("bare_a", 36, -28, 1.0)
+	undergrowth(Rect2(-80, -70, 160, 140), 1.4, {"clear": 0.5})
+
+
+func _gameplay() -> void:
+	mark("start", Vector3(2.6, 0.15, 33.2), 0)
+	mark("start_2", Vector3(4.2, 0.15, 34.2), 0)
+	mark("start_3", Vector3(1.0, 0.15, 34.6), 0)
+	mark("start_4", Vector3(5.6, 0.15, 33.0), 0)
+	mark("yard", Vector3(0, 0.15, 14), 180)
+	zone("bus", Vector3(20.6, 2, 22), Vector3(8, 6, 16))
+	var gen := {"hold": 3.0, "data": {"needs": {"fuel_can": 2} if visit == 0 else {"power_component": 1}, "power": "hub", "sfx": "ignite"}}
+	interact("hub_generator", "use", "Pour in the diesel" if visit == 0 else "Fit the regulator", Vector3(9.4, 1.1, -13.9), gen)
+	interact("inv_bed", "use", "Look under Owen's bed", Vector3(-20.5, 0.55, -10.3), {"hold": 0.6, "enabled": false, "data": {"sfx": "cloth"}})
+	interact("inv_gate", "use", "Examine the latch", Vector3(-5.9, 1.2, -23.6), {"hold": 0.6, "enabled": false, "data": {"sfx": "switch"}})
+	interact("inv_log", "use", "Read the night log", Vector3(-26.8, 1.05, 3.4), {"hold": 0.6, "enabled": false, "data": {"sfx": "page"}})
+	interact("barricade_1", "use", "Brace the gate", on_ground(0.6, 36.6, 1.0), {"hold": 2.5, "enabled": false, "data": {"sfx": "repair"}})
+	interact("barricade_2", "use", "Nail up the windows", Vector3(31.2, 1.7, 1.0), {"hold": 2.5, "enabled": false, "data": {"sfx": "repair"}})
+	interact("barricade_3", "use", "Wedge the gate", Vector3(-4.2, 1.1, -23.4), {"hold": 2.5, "enabled": false, "data": {"sfx": "repair"}})
+	interact("barricade_4", "use", "Switch on the yard lamps", Vector3(3.9, 1.5, 8.6), {"hold": 1.5, "enabled": false, "model": "power_box_01", "data": {"power": "yard", "sfx": "switch"}})
+	interact("bench", "station", "Use the workbench", Vector3(3.0, 1.15, -7.4), {"data": {"station": "workbench"}})
+	interact("medbench", "station", "Use the medical bench", Vector3(-14.2, 1.15, 4.3), {"data": {"station": "medical"}})
+	interact("ammobench", "station", "Use the reloading bench", Vector3(16.5, 1.0, 3.4), {"data": {"station": "ammo"}})
+	interact("stash", "stash", "Open the shelter stash", Vector3(16.5, 0.8, 1.0))
+	if visit == 0:
+		note("sh_watch", Vector3(-27.4, 0.99, 3.6), 14.0)
+		container("tool shelf", "garage", Vector3(0.7, 0.2, -9.4), 90.0, "", {"up": 0.7})
+		container("lost property", "house", Vector3(-7.4, 0.2, 6.6), 0.0, "cardboard_box_01", {"up": 0.3})
+	note("sh_kids", Vector3(26.4, 1.05, -11.0), 40.0)
+	container("supply shelf", "medical", Vector3(-8.8, 0.2, 2.4), -90.0, "", {"up": 1.0, "id": "sh_med_%d" % visit})
+	container("ammunition tin", "military", Vector3(12.0, 0.2, 6.8), 0.0, "", {"up": 1.0, "id": "sh_ammo_%d" % visit})
+	_people()
+	var sets := [[["shambler", -20, 66], ["shambler", 12, 68], ["shambler", -58, 30], ["shambler", 58, 20]], [["runner", 60, -10], ["shambler", 24, 70], ["shambler", -56, -8], ["shambler", 10, -56], ["runner", -30, 66]],
+		[["howler", 0, 72], ["runner", 58, 32], ["runner", -60, 14], ["shambler", -14, -56], ["shambler", 34, 66], ["shambler", -36, 68]], [["armored", 6, 70], ["runner", 26, -54], ["shambler", 58, 4], ["shambler", -58, 26], ["runner", -20, 70], ["shambler", 44, 64]]]
+	for i in 4:
+		for q: Array in sets[i]:
+			spawn("siege_%d" % (i + 1), q[0], on_ground(q[1], q[2], 0.1), {"alert": true})
+
+
+func _people() -> void:
+	# Where everyone is at this hour.
+	var at: Dictionary = [
+		{"ruth": [-1.8, 4.6, 180, "Idle_FoldArms"], "tomas": [-3.2, 33.6, 0], "imani": [-5.0, -13.6, 0], "hattie": [-18.7, -8.75, 0, "Sitting_Idle"], "priya": [-14.0, 3.2, 180], "del": [-16.0, 32.8, 180], "marnie": [28.0, 33.6, 180], "dunn": [-6.6, 3.0, 90, "Sitting_Idle"]},
+		{"ruth": [-27.6, 2.0, 200, "Idle_FoldArms"], "tomas": [2.2, 30.6, 180], "imani": [24.0, -0.4, 180], "hattie": [-21.6, -11.6, 160], "priya": [-14.0, 3.2, 180], "del": [-30.0, 28.6, 160], "marnie": [-16.0, 32.8, 180], "dunn": [-28.6, 26.4, 60, "Sitting_Idle"], "owen": [-22.8, -10.2, 200]},
+		{"ruth": [2.4, 1.6, 200], "tomas": [14.6, 24.0, 90], "imani": [-3.0, 12.6, 180], "hattie": [-18.7, -8.75, 0, "Sitting_Idle"], "priya": [-17.6, 1.4, 80], "del": [-16.0, 32.8, 180], "marnie": [28.0, 33.6, 180], "dunn": [26.0, -9.4, 0], "owen": [15.2, 20.0, 80]}][visit]
+	for n: String in at:
+		var a: Array = at[n]
+		var up := 2.12 if n in ["del", "marnie"] and a[1] == 32.8 else 0.2
+		var o := {"clip": a[3]} if a.size() > 3 else {}
+		if n == "owen":
+			o["if"] = "flag:owen_safe"
+		npc(n, Vector3(a[0], up if absf(a[1]) < 38.0 else 0.1, a[1]), a[2] + 180.0, o)
+	npc("walt", Vector3(12.4, 0.2, 4.6) if visit < 2 else Vector3(4.0, 0.2, 2.6), 20.0, {"if": "flag:walt_joined"})
+
+
+func on_event(n: String) -> void:
+	match n:
+		"north_glow":
+			# Floodlights behind the trees, miles up the road.
+			for q: Array in [[Vector3(8, 21, -97), Vector2(170, 64), 0.75], [Vector3(12, 19, -96), Vector2(60, 34), 0.8]]:
+				var g := Gradient.new()
+				g.colors = PackedColorArray([Color(1.0, 0.93, 0.78), Color(0.35, 0.3, 0.22), Color.BLACK])
+				g.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
+				var tx := GradientTexture2D.new()
+				tx.gradient = g
+				tx.fill = GradientTexture2D.FILL_RADIAL
+				tx.fill_from = Vector2(0.5, 0.5)
+				tx.fill_to = Vector2(0.5, 0.0)
+				var m := StandardMaterial3D.new()
+				m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+				m.disable_fog = true
+				m.albedo_texture = tx
+				m.albedo_color = Color(1, 1, 1) * float(q[2])
+				var mi := MeshInstance3D.new()
+				var qm := QuadMesh.new()
+				qm.size = q[1]
+				qm.material = m
+				mi.mesh = qm
+				mi.position = q[0]
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(mi)
