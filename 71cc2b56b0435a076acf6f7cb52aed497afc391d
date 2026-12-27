@@ -1,0 +1,67 @@
+extends Control
+## Paper map of the current zone, drawn from the level's own roads and landmarks.
+
+var _r := Rect2()
+
+
+func _ready() -> void:
+	clip_contents = true
+	var l := G.level
+	if l:
+		var lo := Vector2(INF, INF)
+		var hi := -lo
+		for k: String in l.points:
+			var p: Vector3 = l.points[k]["pos"]
+			lo = lo.min(Vector2(p.x, p.z))
+			hi = hi.max(Vector2(p.x, p.z))
+		for z: String in l.zones:
+			var b: AABB = l.zones[z]
+			lo = lo.min(Vector2(b.position.x, b.position.z))
+			hi = hi.max(Vector2(b.end.x, b.end.z))
+		_r = Rect2(lo, hi - lo).grow(14.0)
+
+
+func _process(_d: float) -> void:
+	queue_redraw()
+
+
+func _to(p: Vector3) -> Vector2:
+	var k := minf(size.x / _r.size.x, size.y / _r.size.y)
+	return size * 0.5 + (Vector2(p.x, p.z) - _r.get_center()) * k
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("cbc3a9"))
+	if G.level == null or _r.size.x <= 0.0:
+		return
+	var k := minf(size.x / _r.size.x, size.y / _r.size.y)
+	for i in range(0, int(size.x), 48):
+		draw_line(Vector2(i, 0), Vector2(i, size.y), Color(0.35, 0.33, 0.25, 0.09))
+	for i in range(0, int(size.y), 48):
+		draw_line(Vector2(0, i), Vector2(size.x, i), Color(0.35, 0.33, 0.25, 0.09))
+	for w: Dictionary in G.level.waters:
+		var b: AABB = w["box"]
+		draw_rect(Rect2(_to(b.position), Vector2(b.size.x, b.size.z) * k), Color("8fa6a4"))
+	for r: Dictionary in G.level.map_shapes:
+		var pts := PackedVector2Array()
+		for p: Vector3 in r["pts"]:
+			pts.append(_to(p))
+		if r["kind"] == "road" and pts.size() > 1:
+			draw_polyline(pts, Color("8b826b"), float(r["w"]) * k + 3.0)
+			draw_polyline(pts, Color("e2dcc8"), float(r["w"]) * k)
+		elif r["kind"] == "building":
+			draw_colored_polygon(pts, Color("a1967b"))
+			pts.append(pts[0])
+			draw_polyline(pts, Color("5a5342"), 2.0)
+	var f := UIKit.font("CourierPrime-Bold")
+	for l: Dictionary in G.level.landmarks:
+		var at := _to(l["pos"])
+		draw_string(f, at + Vector2(-120, 4), l["name"], HORIZONTAL_ALIGNMENT_CENTER, 240, 19, Color("38332a"))
+	for r: Dictionary in G.mission.view:
+		if r["mark"] is Vector3 and not r["done"]:
+			var at := _to(r["mark"])
+			draw_arc(at, 15.0, 0, TAU, 32, Color("a8321f"), 3.0, true)
+	for p: Player in G.players.values():
+		var at := _to(p.global_position)
+		var d := Vector2(-sin(p.yaw), -cos(p.yaw))
+		draw_colored_polygon(PackedVector2Array([at + d * 13.0, at + d.orthogonal() * 7.0 - d * 7.0, at - d.orthogonal() * 7.0 - d * 7.0]), Color("a8321f") if p.is_local else Color("2e5a4a"))
