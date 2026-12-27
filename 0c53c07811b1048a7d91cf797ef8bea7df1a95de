@@ -1,0 +1,39 @@
+class_name AnimLib
+## One animation library shared by every character. All rigs have identical rest rotations.
+
+const LOOPS := ["Idle", "Idle_FoldArms", "Idle_Lantern", "Idle_Rail", "Idle_Talking", "Idle_TalkingPhone", "Idle_Torch", "Walk", "Walk_Carry", "Walk_Formal", "Jog_Fwd",
+	"Sprint", "Crouch_Fwd", "Crouch_Idle", "Zombie_Idle", "Zombie_Walk_Fwd", "Pistol_Idle", "Pistol_Aim_Neutral", "Push", "Sitting_Idle", "Sitting_Talking", "Swim_Fwd", "Slide",
+	"TreeChopping", "Jump", "NinjaJump_Idle", "Fixing_Kneeling", "Sword_Idle"]
+const UPPER := ["spine_02", "spine_03", "neck_01", "head", "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r",
+	"thumb_01_l", "thumb_02_l", "thumb_03_l", "index_01_l", "index_02_l", "index_03_l", "middle_01_l", "middle_02_l", "middle_03_l", "ring_01_l", "ring_02_l", "ring_03_l", "pinky_01_l", "pinky_02_l", "pinky_03_l",
+	"thumb_01_r", "thumb_02_r", "thumb_03_r", "index_01_r", "index_02_r", "index_03_r", "middle_01_r", "middle_02_r", "middle_03_r", "ring_01_r", "ring_02_r", "ring_03_r", "pinky_01_r", "pinky_02_r", "pinky_03_r"]
+static var _lib: AnimationLibrary
+static var ref_pelvis := 0.95
+
+
+static func library() -> AnimationLibrary:
+	if _lib:
+		return _lib
+	var root: Node = (load("res://Content/Animations/anims.glb") as PackedScene).instantiate()
+	var ap: AnimationPlayer = root.find_children("*", "AnimationPlayer", true, false)[0]
+	var sk: Skeleton3D = root.find_children("*", "Skeleton3D", true, false)[0]
+	ref_pelvis = sk.get_bone_global_rest(sk.find_bone("pelvis")).origin.y
+	_lib = AnimationLibrary.new()
+	var src := ap.get_animation_library(ap.get_animation_library_list()[0])
+	for n in src.get_animation_list():
+		var a: Animation = src.get_animation(n).duplicate()
+		a.loop_mode = Animation.LOOP_LINEAR if String(n) in LOOPS else Animation.LOOP_NONE
+		for i in range(a.get_track_count() - 1, -1, -1):
+			var t := a.track_get_type(i)
+			var bone := String(a.track_get_path(i).get_concatenated_subnames())
+			if t == Animation.TYPE_SCALE_3D or (t == Animation.TYPE_POSITION_3D and bone != "pelvis"):
+				a.remove_track(i)
+			else:
+				a.track_set_path(i, NodePath("Armature/Skeleton3D:" + bone))
+		_lib.add_animation(n, a)
+	root.free()
+	return _lib
+
+
+static func length(clip: String) -> float:
+	return library().get_animation(clip).length if library().has_animation(clip) else 1.0

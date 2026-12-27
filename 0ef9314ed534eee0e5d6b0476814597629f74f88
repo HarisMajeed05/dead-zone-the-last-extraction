@@ -1,0 +1,103 @@
+extends Control
+## Difficulty and survivor selection for a solo or hosted campaign.
+
+var hosted := false
+var who := "mara"
+var buddy := "eli"
+var diff := "survivor"
+var _info := UIKit.vbox(10)
+var _face: SurvivorView
+var _who: Dictionary = {}
+var _bud: Dictionary = {}
+
+
+func _ready() -> void:
+	var bg := ColorRect.new()
+	bg.color = UIKit.INK
+	UIKit.fill(bg)
+	add_child(bg)
+	add_child(G.ui.art("title", 0.28))
+	var row := UIKit.hbox(70)
+	UIKit.fill(row)
+	row.offset_left = 110
+	row.offset_right = -90
+	row.offset_top = 70
+	row.offset_bottom = -60
+	add_child(row)
+	var l := UIKit.vbox(14)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.size_flags_stretch_ratio = 1.25
+	l.add_child(UIKit.head("Host a Campaign" if hosted else "New Campaign", 72))
+	l.add_child(UIKit.label("Survivor", 22, UIKit.MUTED))
+	l.add_child(_choices(Data.characters.keys(), func(k: String) -> String: return String(Data.characters[k]["name"]).get_slice(" ", 0), who, _who, _pick))
+	if not hosted:
+		l.add_child(UIKit.label("Companion", 22, UIKit.MUTED))
+		var opts: Array = Data.characters.keys()
+		opts.append("")
+		l.add_child(_choices(opts, func(k: String) -> String: return "Alone" if k == "" else String(Data.characters[k]["name"]).get_slice(" ", 0), buddy, _bud, func(k: String) -> void:
+			buddy = k
+			_show()))
+	l.add_child(UIKit.label("Difficulty", 22, UIKit.MUTED))
+	l.add_child(_choices(Data.difficulty.keys(), func(k: String) -> String: return Data.difficulty[k]["name"], diff, {}, func(k: String) -> void:
+		diff = k
+		_show()))
+	l.add_child(_info)
+	l.add_child(UIKit.spacer())
+	var h := UIKit.hbox()
+	h.add_child(UIKit.button("Back", G.ui.pop))
+	h.add_child(UIKit.button("Open Lobby" if hosted else "Begin", _go, true))
+	l.add_child(h)
+	row.add_child(l)
+	_face = SurvivorView.new()
+	_face.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_face.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(_face)
+	_show()
+
+
+func _choices(ids: Array, text: Callable, cur: String, store: Dictionary, act: Callable) -> Control:
+	var h := UIKit.hbox(8)
+	var g := ButtonGroup.new()
+	for k: String in ids:
+		var b := UIKit.button(text.call(k), func() -> void: act.call(k))
+		b.toggle_mode = true
+		b.button_group = g
+		b.button_pressed = k == cur
+		b.custom_minimum_size.x = 118
+		store[k] = b
+		h.add_child(b)
+	return h
+
+
+func _pick(k: String) -> void:
+	who = k
+	if buddy == who:
+		buddy = "eli" if who != "eli" else "mara"
+		if _bud.has(buddy):
+			_bud[buddy].button_pressed = true
+	_show()
+
+
+func _show() -> void:
+	for k: String in _bud:
+		_bud[k].disabled = k == who
+	UIKit.clear(_info)
+	var c: Dictionary = Data.characters[who]
+	_info.add_child(UIKit.spacer(8))
+	_info.add_child(UIKit.head("%s, %s" % [c["name"], String(c["role"]).to_lower()], 36))
+	_info.add_child(UIKit.para(c["bio"], 700))
+	_info.add_child(UIKit.para("%s. %s" % [c["perk_name"], c["perk_desc"]], 700, 22, UIKit.AMBER))
+	_info.add_child(UIKit.para("%s. %s" % [Data.difficulty[diff]["name"], Data.difficulty[diff]["desc"]], 700, 22, UIKit.MUTED))
+	_face.show_model(c["model"])
+
+
+func _go() -> void:
+	G.main.new_campaign(diff, who, "" if hosted else buddy)
+	if hosted:
+		if Net.host(who, diff) == OK:
+			G.ui.clear()
+			G.ui.push(load("res://Source/DZUI/title.gd").new())
+			G.ui.push(load("res://Source/DZUI/lobby.gd").new())
+	else:
+		Net.start_solo(who, diff)
+		G.main.start_chapter(0)

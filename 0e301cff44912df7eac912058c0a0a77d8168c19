@@ -1,0 +1,352 @@
+extends Node
+## Learns how this group plays and shapes the game around it. Host only; one file on this device, nothing is sent anywhere.
+##
+## Three parts, all small and explainable:
+##  * a profile: running averages of what people do (range, headshots, stealth, melee, looting, care, pace)
+##  * a contextual bandit: which authored encounter keeps THIS kind of player in the intended tension band
+##  * a controller: overall pressure, nudged up when fights end too easily and down when they hurt too much
+## It only ever chooses between authored encounters inside fixed limits. It cannot touch missions, saves or damage rules.
+
+signal learned(note: String)
+
+const PATH := "user://learner.json"
+const STYLES := ["marksman", "brawler", "ghost", "scavenger", "rusher"]
+const STYLE_NAMES := {"marksman": "Marksman", "brawler": "Close fighter", "ghost": "Quiet", "scavenger": "Scavenger", "rusher": "Fast mover", "": "Still learning"}
+
+## Authored encounters. cost is the least director budget, from is the first chapter or road stage they may appear in,
+## doors is how many directions they arrive from, suits lists the styles they push against.
+const PLAYS := {
+	"trickle": {"name": "a slow trickle", "types": ["shambler", "shambler", "shambler"], "gap": 2.6, "doors": 1, "from": 0, "suits": []},
+	"crowd": {"name": "a slow crowd", "types": ["shambler", "shambler", "shambler", "shambler", "shambler"], "gap": 0.4, "doors": 1, "from": 0, "suits": ["brawler"]},
+	"rush": {"name": "a sprint", "types": ["runner", "runner", "runner"], "gap": 0.5, "doors": 1, "from": 0, "suits": ["marksman", "scavenger"]},
+	"pincer": {"name": "two sides at once", "types": ["shambler", "runner", "shambler", "runner"], "gap": 0.3, "doors": 2, "from": 1, "suits": ["marksman", "brawler"]},
+	"scream": {"name": "a howler and its crowd", "types": ["howler", "shambler", "shambler"], "gap": 0.8, "doors": 1, "from": 1, "suits": ["ghost", "rusher"]},
+	"shadow": {"name": "a stalker", "types": ["stalker"], "gap": 0.5, "doors": 1, "from": 4, "suits": ["ghost", "scavenger", "marksman"]},
+	"wall": {"name": "an armored host", "types": ["armored", "shambler", "shambler"], "gap": 1.0, "doors": 1, "from": 5, "suits": ["brawler", "marksman"]},
+	"lull": {"name": "a quiet spell", "types": [], "gap": 0.0, "doors": 0, "from": 0, "suits": []},
+}
+## How much of a health bar one encounter should cost, by difficulty.
+const TARGET := {"story": 0.14, "survivor": 0.28, "hardened": 0.42, "last_light": 0.52}
+
+var data := {}
+var enc := {}
+## What the last choices were and why, newest last. Shown in Settings.
+var notes: Array = []
+var _tick := 0.0
+var _save_t := 0.0
+var _dirty := false
+
+
+static func fresh() -> Dictionary:
+	return {"v": 1, "press": 1.0, "skill": 0.5, "seen": 0, "ratings": 0,
+		"acc": 0.4, "head": 0.15, "range": 9.0, "melee": 0.12, "stealth": 0.05, "loot": 0.5, "pace": 0.4, "care": 0.5, "arms": {}, "jobs": {}, "said": []}
+
+
+func _ready() -> void:
+	data = fresh()
+	if FileAccess.file_exists(PATH):
+		var p: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+		if p is Dictionary and int(p.get("v", 0)) == 1:
+			for k: String in p:
+				if data.has(k) and typeof(p[k]) in [typeof(data[k]), TYPE_FLOAT, TYPE_INT] and (not data[k] is Dictionary or p[k] is Dictionary):
+					data[k] = p[k]
+	_clamp()
+
+
+## A hand-edited or damaged file can never push the game outside its limits.
+func _clamp() -> void:
+	data["press"] = clampf(float(data["press"]), 0.6, 1.5)
+	for k: String in ["skill", "acc", "head", "melee", "stealth", "loot", "pace", "care"]:
+		data[k] = clampf(float(data[k]), 0.0, 1.0)
+	data["range"] = clampf(float(data["range"]), 1.0, 60.0)
+
+
+func enabled() -> bool:
+	return Settings.getv("privacy", "adapt")
+
+
+func forget() -> void:
+	data = fresh()
+	notes.clear()
+	enc = {}
+	_write()
+
+
+func _write() -> void:
+	_dirty = false
+	if G.main.no_save or G.main.has_meta("bot") and not G.main.has_meta("learn"):
+		return
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _dirty:
+		_write()
+
+
+# --- Watching ----------------------------------------------------------------------------------
+
+func _ema(k: String, v: float, rate: float) -> void:
+	data[k] = lerpf(float(data[k]), v, rate)
+	_dirty = true
+
+
+func fired(p: Player, hits: int, heads: int, dist: float) -> void:
+	if p.bot or not G.server():
+		return
+	_ema("acc", 1.0 if hits > 0 else 0.0, 0.02)
+	if hits > 0:
+		_ema("head", 1.0 if heads > 0 else 0.0, 0.03)
+		_ema("range", dist, 0.04)
+	if not enc.is_empty():
+		enc["shots"] = int(enc["shots"]) + 1
+
+
+func killed(e: Enemy, p: Player, o: Dictionary) -> void:
+	if p == null or p.bot:
+		return
+	_ema("melee", 1.0 if o.get("melee", false) else 0.0, 0.05)
+	_ema("stealth", 1.0 if o.get("stealth", false) else 0.0, 0.05)
+	if not enc.is_empty() and e.group == "director":
+		enc["kills"] = int(enc["kills"]) + 1
+
+
+func hurt(p: Player, amount: float) -> void:
+	if not p.bot and not enc.is_empty():
+		enc["pain"] = float(enc["pain"]) + amount
+
+
+func downed(p: Player) -> void:
+	if not p.bot and not enc.is_empty():
+		enc["downs"] = int(enc["downs"]) + 1
+
+
+func looted() -> void:
+	_ema("loot", 1.0, 0.03)
+
+
+func healed(p: Player) -> void:
+	# Healing early is careful, healing on the edge is not.
+	if not p.bot:
+		_ema("care", clampf(p.hp / 70.0, 0.0, 1.0), 0.12)
+
+
+## The clearest signal there is: the player saying so.
+func rate(v: int) -> void:
+	data["ratings"] = int(data["ratings"]) + 1
+	data["press"] = clampf(float(data["press"]) + v * 0.12, 0.6, 1.5)
+	_say(["You asked for more breathing room. Pressure eased.", "You liked that pace. Holding it.", "You asked for more. Pressure raised."][v + 1])
+	_write()
+
+
+# --- Understanding -----------------------------------------------------------------------------
+
+func scores() -> Dictionary:
+	return {"marksman": clampf((float(data["range"]) - 6.0) / 14.0, 0.0, 1.0) * 0.6 + float(data["acc"]) * 0.25 + float(data["head"]) * 0.45,
+		"brawler": float(data["melee"]) * 1.5 + clampf((8.0 - float(data["range"])) / 8.0, 0.0, 1.0) * 0.35,
+		"ghost": float(data["stealth"]) * 2.4,
+		"scavenger": float(data["loot"]) * 0.9 - 0.1,
+		"rusher": clampf((float(data["pace"]) - 0.35) * 2.0, 0.0, 1.0) * 0.8}
+
+
+func style() -> String:
+	if int(data["seen"]) < 2:
+		return ""
+	var best := ""
+	var s := scores()
+	for k: String in STYLES:
+		if best == "" or s[k] > s[best]:
+			best = k
+	return best
+
+
+## Overall scale for authored budgets. The two hard settings never drop below what they promise.
+func pressure() -> float:
+	if not enabled():
+		return 1.0
+	var lo: float = {"story": 0.6, "survivor": 0.7}.get(Net.lobby["difficulty"], 1.0)
+	return clampf(float(data["press"]), lo, 1.5)
+
+
+## Chance that an infected circles instead of walking down the middle. Taught by people who shoot from far away.
+func flank_chance() -> float:
+	return clampf(float(scores()["marksman"]) * 0.75 - 0.1, 0.0, 0.6) * (1.0 if enabled() else 0.0)
+
+
+## Quiet players meet a few more wanderers and fewer statues.
+func wander() -> float:
+	return (clampf(float(scores()["ghost"]) * 1.2, 0.0, 1.0) * 6.0) if enabled() else 0.0
+
+
+## Up to 40% more of what the group is short of. Never less than the authored chance.
+func loot_bias(item: String) -> float:
+	if G.server() and item.begins_with("ammo_") and G.ai.needs()["ammo"] > 0.6:
+		return 1.6
+	if G.server() and item in ["bandage", "medkit"] and G.ai.needs()["body"] > 0.5:
+		return 1.6
+	if not enabled():
+		return 1.0
+	if item in ["bandage", "medicine", "medkit"]:
+		return 1.0 + 0.4 * clampf(1.3 - float(data["press"]), 0.0, 1.0)
+	if item in ["bottle", "molotov", "gunpowder"]:
+		return 1.0 + 0.3 * clampf(float(scores()["ghost"]), 0.0, 1.0)
+	return 1.0
+
+
+# --- Choosing encounters -------------------------------------------------------------------------
+
+func depth() -> int:
+	return G.main.stage_depth()
+
+
+## Thompson sampling: a guess is drawn from what is known about each play, and the best guess wins.
+## Untried plays have wide guesses, so everything gets tried; good ones are drawn more often; nothing is ever ruled out.
+func pick() -> String:
+	var ctx := style()
+	var best := ""
+	var top := -INF
+	for k: String in PLAYS:
+		if int(PLAYS[k]["from"]) > depth():
+			continue
+		if k == "lull" and float(data["press"]) > 1.0:
+			continue
+		var a := _arm(ctx, k)
+		var n := float(a["n"])
+		var mean := float(a["m"])
+		var g := mean + randfn(0.0, 0.32 / (n * 0.5 + 1.0))
+		if ctx in PLAYS[k]["suits"]:
+			g += 0.10
+		if k == enc.get("play", ""):
+			g -= 0.22
+		if g > top:
+			top = g
+			best = k
+	return best
+
+
+func _arm(ctx: String, play: String) -> Dictionary:
+	var arms: Dictionary = data["arms"]
+	var k := ctx + ":" + play
+	if not arms.has(k):
+		# A new kind of player starts from what is already known about everyone.
+		arms[k] = {"n": 0.0, "m": float(arms.get(":" + play, {"m": 0.55})["m"])}
+	return arms[k]
+
+
+## Returns {play, types, doors, gap} for the director. budget is already scaled by difficulty.
+func encounter(budget: int) -> Dictionary:
+	if not enc.is_empty() and not enc.get("over", false):
+		_judge()
+	var play := pick()
+	var d: Dictionary = PLAYS[play]
+	var types: Array = []
+	var left := budget
+	var i := 0
+	var list: Array = d["types"]
+	while not list.is_empty() and left > 0 and types.size() < 9:
+		var t: String = list[i % list.size()]
+		# One leader each; after that the crowd fills in.
+		if i >= list.size() and t in ["howler", "stalker", "armored"]:
+			t = "shambler"
+		types.append(t)
+		left -= int(Data.enemies[t]["cost"])
+		i += 1
+		if play == "shadow":
+			break
+	enc = {"play": play, "ctx": style(), "t": 0.0, "pain": 0.0, "downs": 0, "kills": 0, "shots": 0, "n": types.size(), "peak": 0.0}
+	return {"play": play, "types": types, "doors": d["doors"], "gap": d["gap"]}
+
+
+func _process(delta: float) -> void:
+	if not G.server() or not G.main.playing:
+		return
+	_tick += delta
+	if _tick >= 1.0:
+		_sample(_tick)
+		_tick = 0.0
+	if _dirty:
+		_save_t += delta
+		if _save_t > 45.0:
+			_save_t = 0.0
+			_write()
+
+
+func _sample(dt: float) -> void:
+	for p: Player in G.players.values():
+		if not p.bot and p.alive() and p.velocity.length() > 0.5:
+			_ema("pace", 1.0 if p.velocity.length() > 4.0 else 0.0, 0.006)
+	_ema("loot", 0.3, 0.0006)
+	if enc.is_empty() or not enc.has("play") or enc.get("over", false):
+		return
+	enc["t"] = float(enc["t"]) + dt
+	enc["peak"] = maxf(float(enc["peak"]), G.ai.intensity)
+	var over: bool = float(enc["t"]) > (30.0 if enc["play"] == "lull" else 95.0)
+	if int(enc["n"]) > 0 and float(enc["t"]) > 6.0 and G.ai.alive_count("director") == 0:
+		over = true
+	if over:
+		_judge()
+
+
+## Scores a finished encounter by how close it came to the tension this difficulty promises.
+func _judge() -> void:
+	enc["over"] = true
+	var people := maxi(1, G.players.values().filter(func(p: Player) -> bool: return not p.bot).size())
+	var felt := (float(enc["pain"]) / 100.0 + int(enc["downs"]) * 0.45) / people + float(enc["peak"]) * 0.12
+	judge(felt)
+
+
+func judge(felt: float) -> void:
+	var want: float = TARGET.get(Net.lobby["difficulty"], 0.28)
+	var reward := clampf(1.0 - absf(felt - want) / 0.4, 0.0, 1.0)
+	for ctx: String in ([enc["ctx"], ""] if enc["ctx"] != "" else [""]):
+		var a := _arm(ctx, enc["play"])
+		a["n"] = float(a["n"]) + 1.0
+		# The step never shrinks to nothing, so the game keeps up when a player improves.
+		a["m"] = lerpf(float(a["m"]), reward, maxf(1.0 / (float(a["n"]) + 1.0), 0.1))
+	var before := pressure()
+	var err := want - felt
+	data["press"] = clampf(float(data["press"]) + clampf(err * 0.3, -0.12, 0.06), 0.6, 1.5)
+	data["skill"] = lerpf(float(data["skill"]), clampf(0.5 + err, 0.0, 1.0), 0.08)
+	data["seen"] = int(data["seen"]) + 1
+	_dirty = true
+	var word := "about right" if absf(err) < 0.16 else ("too easy" if err > 0 else "too much")
+	_say("Tried %s: %s. Pressure %d%% to %d%%." % [PLAYS[enc["play"]]["name"], word, roundi(before * 100), roundi(pressure() * 100)])
+
+
+func _say(t: String) -> void:
+	notes.append(t)
+	data["said"] = notes.slice(-12)
+	while notes.size() > 40:
+		notes.pop_front()
+	learned.emit(t)
+
+
+# --- The road: which jobs this group enjoys -------------------------------------------------------
+
+## Weight of an endless-mode job for this group. Two in five picks ignore taste, so nobody is typecast.
+func job_weight(kind: String, suits: Array) -> float:
+	var w := 1.0
+	if enabled() and randf() > 0.4:
+		if style() in suits:
+			w += 0.9
+		w *= 0.6 + 0.8 * float(data["jobs"].get(kind, 0.5))
+	return w
+
+
+func job_done(kind: String, wipes: int) -> void:
+	data["jobs"][kind] = lerpf(float(data["jobs"].get(kind, 0.5)), 0.85 if wipes == 0 else 0.25, 0.2)
+	_dirty = true
+
+
+## Plain sentences for the settings page.
+func summary() -> PackedStringArray:
+	var out: PackedStringArray = []
+	out.append("Reads you as: %s. Encounters studied: %d." % [STYLE_NAMES[style()], int(data["seen"])])
+	out.append("Shots on target %d%%, headshots %d%% of hits, usual range %d m, close kills %d%%, silent kills %d%%." % [roundi(float(data["acc"]) * 100), roundi(float(data["head"]) * 100), roundi(float(data["range"])), roundi(float(data["melee"]) * 100), roundi(float(data["stealth"]) * 100)])
+	out.append("Pressure is at %d%% of the authored level. Infected that circle instead of charging: %d%%." % [roundi(pressure() * 100), roundi(flank_chance() * 100)])
+	var said: Array = data["said"]
+	for s in said.slice(-4):
+		out.append(str(s))
+	return out
